@@ -2,7 +2,18 @@ import os
 import tempfile
 import unittest
 
-from app import app, init_database
+from app import DatabaseConnection, app, init_database
+
+
+class RecordingConnection:
+    def __init__(self):
+        self.query = None
+        self.parameters = None
+
+    def execute(self, query, parameters):
+        self.query = query
+        self.parameters = parameters
+        return None
 
 
 class InvestorsAppTests(unittest.TestCase):
@@ -11,12 +22,57 @@ class InvestorsAppTests(unittest.TestCase):
         app.config.update(
             TESTING=True,
             DATABASE=os.path.join(self.temp_dir.name, "test.sqlite3"),
+            DATABASE_URL=None,
+            ADMIN_SETUP_TOKEN=None,
         )
         init_database()
         self.client = app.test_client()
 
     def tearDown(self):
         self.temp_dir.cleanup()
+
+    def test_postgres_adapter_translates_sqlite_placeholders(self):
+        connection = RecordingConnection()
+        db = DatabaseConnection(connection, is_postgres=True)
+
+        db.execute("SELECT id FROM members WHERE name = ?", ("Jaffar Wesonga",))
+
+        self.assertEqual(
+            connection.query, "SELECT id FROM members WHERE name = %s"
+        )
+        self.assertEqual(connection.parameters, ("Jaffar Wesonga",))
+
+    def test_remote_admin_setup_requires_the_configured_token(self):
+        app.config["ADMIN_SETUP_TOKEN"] = "one-time-deployment-token"
+        client = app.test_client()
+        remote = {"REMOTE_ADDR": "203.0.113.10"}
+        csrf_token = client.get(
+            "/api/csrf", environ_overrides=remote
+        ).get_json()["csrfToken"]
+
+        setup_page = client.get("/admin/setup", environ_overrides=remote)
+        self.assertEqual(setup_page.status_code, 200)
+        self.assertIn("Deployment setup token", setup_page.get_data(as_text=True))
+
+        form_data = {
+            "csrf_token": csrf_token,
+            "username": "siteadmin",
+            "password": "StrongTestPassword123!",
+            "confirm_password": "StrongTestPassword123!",
+        }
+        rejected = client.post(
+            "/admin/setup",
+            data={**form_data, "setup_token": "wrong-token"},
+            environ_overrides=remote,
+        )
+        self.assertEqual(rejected.status_code, 403)
+
+        accepted = client.post(
+            "/admin/setup",
+            data={**form_data, "setup_token": "one-time-deployment-token"},
+            environ_overrides=remote,
+        )
+        self.assertEqual(accepted.status_code, 302)
 
     def csrf_token(self):
         return self.client.get("/api/csrf").get_json()["csrfToken"]

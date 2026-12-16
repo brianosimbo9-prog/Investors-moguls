@@ -5,10 +5,12 @@ import os
 import re
 import secrets
 import sqlite3
+import threading
 from datetime import date, datetime
 from functools import wraps
 from pathlib import Path
 
+import psycopg
 from flask import (
     Flask,
     abort,
@@ -22,12 +24,21 @@ from flask import (
     session,
     url_for,
 )
+from psycopg.rows import dict_row
 from werkzeug.security import check_password_hash, generate_password_hash
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 INSTANCE_DIR = PROJECT_ROOT / "instance"
-INSTANCE_DIR.mkdir(exist_ok=True)
+IS_VERCEL = os.environ.get("VERCEL") == "1"
+DATABASE_URL = (
+    os.environ.get("DATABASE_URL")
+    or os.environ.get("POSTGRES_URL")
+    or os.environ.get("NEON_DATABASE_URL")
+)
+
+if not IS_VERCEL:
+    INSTANCE_DIR.mkdir(exist_ok=True)
 
 
 def _get_local_secret() -> str:
@@ -40,22 +51,62 @@ def _get_local_secret() -> str:
     return secret_path.read_text(encoding="utf-8").strip()
 
 
+secret_key = os.environ.get("INVESTORS_SECRET_KEY") or os.environ.get("SECRET_KEY")
+if IS_VERCEL and not DATABASE_URL:
+    raise RuntimeError("Set DATABASE_URL to your Neon PostgreSQL connection string.")
+if IS_VERCEL and not secret_key:
+    raise RuntimeError("Set INVESTORS_SECRET_KEY to a persistent secret on Vercel.")
+if not secret_key:
+    secret_key = _get_local_secret()
+
+
 app = Flask(__name__, instance_path=str(INSTANCE_DIR))
 app.config.update(
     DATABASE=str(INSTANCE_DIR / "investors.sqlite3"),
-    SECRET_KEY=os.environ.get("INVESTORS_SECRET_KEY") or _get_local_secret(),
+    DATABASE_URL=DATABASE_URL,
+    SECRET_KEY=secret_key,
+    ADMIN_SETUP_TOKEN=os.environ.get("ADMIN_SETUP_TOKEN"),
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
-    SESSION_COOKIE_SECURE=os.environ.get("INVESTORS_HTTPS_ONLY") == "1",
+    SESSION_COOKIE_SECURE=IS_VERCEL or os.environ.get("INVESTORS_HTTPS_ONLY") == "1",
 )
 
 
-def get_db() -> sqlite3.Connection:
+class DatabaseConnection:
+    def __init__(self, connection, *, is_postgres: bool):
+        self.connection = connection
+        self.is_postgres = is_postgres
+
+    def execute(self, query: str, parameters=()):
+        if self.is_postgres:
+            query = query.replace("?", "%s")
+        return self.connection.execute(query, parameters)
+
+    def commit(self) -> None:
+        self.connection.commit()
+
+    def close(self) -> None:
+        self.connection.close()
+
+
+def _connect_database() -> DatabaseConnection:
+    if app.config.get("DATABASE_URL"):
+        connection = psycopg.connect(
+            app.config["DATABASE_URL"],
+            connect_timeout=10,
+            row_factory=dict_row,
+        )
+        return DatabaseConnection(connection, is_postgres=True)
+
+    connection = sqlite3.connect(app.config["DATABASE"], timeout=10)
+    connection.row_factory = sqlite3.Row
+    connection.execute("PRAGMA foreign_keys = ON")
+    return DatabaseConnection(connection, is_postgres=False)
+
+
+def get_db() -> DatabaseConnection:
     if "db" not in g:
-        connection = sqlite3.connect(app.config["DATABASE"])
-        connection.row_factory = sqlite3.Row
-        connection.execute("PRAGMA foreign_keys = ON")
-        g.db = connection
+        g.db = _connect_database()
     return g.db
 
 
@@ -67,34 +118,44 @@ def close_db(_error: BaseException | None) -> None:
 
 
 def init_database() -> None:
-    with sqlite3.connect(app.config["DATABASE"]) as connection:
-        connection.execute("PRAGMA foreign_keys = ON")
-        connection.executescript(
-            """
+    db = _connect_database()
+    id_definition = "SERIAL PRIMARY KEY" if db.is_postgres else "INTEGER PRIMARY KEY"
+    timestamp_type = "TIMESTAMPTZ" if db.is_postgres else "TEXT"
+    try:
+        schema = [
+            f"""
             CREATE TABLE IF NOT EXISTS admins (
-                id INTEGER PRIMARY KEY,
+                id {id_definition},
                 username TEXT NOT NULL UNIQUE,
                 password_hash TEXT NOT NULL,
-                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-            );
+                created_at {timestamp_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+            """,
+            f"""
             CREATE TABLE IF NOT EXISTS members (
-                id INTEGER PRIMARY KEY,
+                id {id_definition},
                 name TEXT NOT NULL UNIQUE,
                 initials TEXT NOT NULL,
                 savings INTEGER,
                 accent_color TEXT NOT NULL
-            );
+            )
+            """,
+            f"""
             CREATE TABLE IF NOT EXISTS contributions (
-                id INTEGER PRIMARY KEY,
+                id {id_definition},
                 member_id INTEGER NOT NULL REFERENCES members(id) ON DELETE CASCADE,
                 month TEXT NOT NULL,
                 amount INTEGER NOT NULL CHECK (amount >= 0),
                 UNIQUE(member_id, month)
-            );
+            )
+            """,
+            """
             CREATE TABLE IF NOT EXISTS settings (
                 key TEXT PRIMARY KEY,
                 value TEXT NOT NULL
-            );
+            )
+            """,
+            """
             CREATE TABLE IF NOT EXISTS meetings (
                 year INTEGER PRIMARY KEY,
                 host TEXT NOT NULL,
@@ -103,35 +164,43 @@ def init_database() -> None:
                 group_description TEXT NOT NULL,
                 location TEXT NOT NULL,
                 meeting_date TEXT NOT NULL DEFAULT ''
-            );
+            )
+            """,
+            f"""
             CREATE TABLE IF NOT EXISTS announcements (
-                id INTEGER PRIMARY KEY,
+                id {id_definition},
                 title TEXT NOT NULL,
                 body TEXT NOT NULL,
                 published INTEGER NOT NULL DEFAULT 1,
-                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-            );
+                created_at {timestamp_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+            """,
+            f"""
             CREATE TABLE IF NOT EXISTS rsvps (
-                id INTEGER PRIMARY KEY,
+                id {id_definition},
                 year INTEGER NOT NULL REFERENCES meetings(year) ON DELETE CASCADE,
                 name TEXT NOT NULL,
                 contact TEXT NOT NULL,
                 attendance TEXT NOT NULL,
                 note TEXT NOT NULL DEFAULT '',
-                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                created_at {timestamp_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 UNIQUE(year, contact)
-            );
+            )
+            """,
+            f"""
             CREATE TABLE IF NOT EXISTS contact_messages (
-                id INTEGER PRIMARY KEY,
+                id {id_definition},
                 name TEXT NOT NULL,
                 email TEXT NOT NULL,
                 subject TEXT NOT NULL,
                 message TEXT NOT NULL,
                 status TEXT NOT NULL DEFAULT 'New',
-                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-            );
-            """
-        )
+                created_at {timestamp_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+            """,
+        ]
+        for statement in schema:
+            db.execute(statement)
 
         seeded_members = [
             ("Jaffar Wesonga", "JW", 1700, "#8b4c39"),
@@ -148,44 +217,50 @@ def init_database() -> None:
             ("Ummi Kweya", "UK", 800, "#783f78"),
         ]
         for name, initials, savings, accent_color in seeded_members:
-            connection.execute(
+            db.execute(
                 """
-                INSERT OR IGNORE INTO members (name, initials, savings, accent_color)
+                INSERT INTO members (name, initials, savings, accent_color)
                 VALUES (?, ?, ?, ?)
+                ON CONFLICT DO NOTHING
                 """,
                 (name, initials, savings, accent_color),
             )
 
-        member_rows = connection.execute("SELECT id FROM members").fetchall()
+        member_rows = db.execute("SELECT id FROM members").fetchall()
         for member in member_rows:
             for year in (2025, 2026):
                 last_month = 12 if year == 2025 else 11
                 for month_number in range(1, last_month + 1):
                     month = f"{year}-{month_number:02d}"
-                    connection.execute(
+                    db.execute(
                         """
-                        INSERT OR IGNORE INTO contributions (member_id, month, amount)
+                        INSERT INTO contributions (member_id, month, amount)
                         VALUES (?, ?, 5000)
+                        ON CONFLICT DO NOTHING
                         """,
-                        (member[0], month),
+                        (member["id"], month),
                     )
 
-        connection.execute(
-            "INSERT OR IGNORE INTO settings (key, value) VALUES ('monthly_contribution', '5000')"
-        )
-        connection.execute(
+        db.execute(
             """
-            INSERT OR IGNORE INTO meetings
+            INSERT INTO settings (key, value) VALUES ('monthly_contribution', '5000')
+            ON CONFLICT DO NOTHING
+            """
+        )
+        db.execute(
+            """
+            INSERT INTO meetings
                 (year, host, host_role, group_name, group_description, location, meeting_date)
             VALUES (2026, 'Ummi Kweya', 'Group Secretary', 'The Moguls',
                     'The upcoming junior school deputies and senior teachers',
                     'Nambale, Busia County', '2026-12-19')
+            ON CONFLICT DO NOTHING
             """
         )
-        connection.execute(
+        db.execute(
             "UPDATE meetings SET meeting_date = '2026-12-19' WHERE year = 2026 AND meeting_date = ''"
         )
-        connection.execute(
+        db.execute(
             """
             INSERT INTO announcements (title, body)
             SELECT 'Annual meeting date',
@@ -195,8 +270,9 @@ def init_database() -> None:
             )
             """
         )
-        connection.commit()
-    connection.close()
+        db.commit()
+    finally:
+        db.close()
 
 
 @app.before_request
@@ -228,6 +304,33 @@ def admin_required(view):
 
 def local_setup_request() -> bool:
     return request.remote_addr in {"127.0.0.1", "::1"}
+
+
+def admin_setup_authorized() -> bool:
+    if local_setup_request():
+        return True
+    setup_token = app.config.get("ADMIN_SETUP_TOKEN")
+    if not setup_token:
+        return False
+    if request.method == "GET":
+        return True
+    supplied_token = request.form.get("setup_token", "")
+    return bool(supplied_token) and hmac.compare_digest(supplied_token, setup_token)
+
+
+_database_initialized = False
+_database_init_lock = threading.Lock()
+
+
+@app.before_request
+def ensure_database_initialized() -> None:
+    global _database_initialized
+    if _database_initialized:
+        return
+    with _database_init_lock:
+        if not _database_initialized:
+            init_database()
+            _database_initialized = True
 
 
 def get_public_data() -> dict:
@@ -432,7 +535,7 @@ def admin_index():
 def admin_setup():
     if get_db().execute("SELECT 1 FROM admins LIMIT 1").fetchone():
         return redirect(url_for("admin_login"))
-    if not local_setup_request():
+    if not admin_setup_authorized():
         abort(403)
     if request.method == "POST":
         try:
@@ -454,7 +557,10 @@ def admin_setup():
             return redirect(url_for("admin_login"))
         except ValueError as error:
             flash(str(error), "error")
-    return render_template("admin_setup.html")
+    return render_template(
+        "admin_setup.html",
+        requires_setup_token=not local_setup_request(),
+    )
 
 
 @app.route("/admin/login", methods=["GET", "POST"])
@@ -553,7 +659,7 @@ def admin_add_member():
         )
         get_db().commit()
         flash(f"Added {name}.", "success")
-    except (ValueError, sqlite3.IntegrityError) as error:
+    except (ValueError, sqlite3.IntegrityError, psycopg.IntegrityError) as error:
         flash(str(error) or "That member could not be added.", "error")
     return redirect(url_for("admin_dashboard") + "#members")
 
@@ -573,7 +679,7 @@ def admin_update_member(member_id: int):
             abort(404)
         get_db().commit()
         flash(f"Updated {name}.", "success")
-    except (ValueError, sqlite3.IntegrityError) as error:
+    except (ValueError, sqlite3.IntegrityError, psycopg.IntegrityError) as error:
         flash(str(error) or "That member could not be updated.", "error")
     return redirect(url_for("admin_dashboard") + "#members")
 
@@ -704,7 +810,9 @@ def health():
     return {"status": "ok"}
 
 
-init_database()
+if not IS_VERCEL:
+    init_database()
+    _database_initialized = True
 
 
 if __name__ == "__main__":
