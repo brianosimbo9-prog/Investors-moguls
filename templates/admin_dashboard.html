@@ -1,0 +1,166 @@
+{% extends "base.html" %}
+{% block title %}Admin Dashboard | INVESTORS{% endblock %}
+{% block content %}
+<section class="admin-heading">
+  <p class="eyebrow dark">Group management</p>
+  <h1>Administrator dashboard</h1>
+  <p>Update public group information and review private submissions.</p>
+</section>
+
+<section class="admin-stats" aria-label="Group totals">
+  <article><span>Members</span><strong>{{ members|length }}</strong></article>
+  <article><span>Total contributions</span><strong>Sh. {{ "{:,}".format(public_data.summary.totalContributions) }}</strong></article>
+  <article><span>Contact messages</span><strong>{{ messages|length }}</strong></article>
+  <article><span>Meeting RSVPs</span><strong>{{ rsvps|length }}</strong></article>
+</section>
+
+<section class="admin-panel" id="members">
+  <div class="admin-section-heading">
+    <div><p class="eyebrow dark">Public directory</p><h2>Manage members and savings</h2></div>
+  </div>
+  <div class="admin-member-list">
+    {% for member in members %}
+    <form class="admin-member-row" action="{{ url_for('admin_update_member', member_id=member.id) }}" method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <label>Name<input name="name" maxlength="100" value="{{ member.name }}" required /></label>
+      <label>Individual savings (Sh.)<input name="savings" type="number" min="0" step="1" value="{{ member.savings if member.savings is not none else '' }}" placeholder="Not provided" /></label>
+      <button class="button button-primary" type="submit">Save</button>
+    </form>
+    {% endfor %}
+  </div>
+  <details class="admin-details">
+    <summary>Add a member</summary>
+    <form class="site-form admin-inline-form" action="{{ url_for('admin_add_member') }}" method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <label>Member name<input name="name" maxlength="100" required /></label>
+      <label>Individual savings (Sh.)<input name="savings" type="number" min="0" step="1" placeholder="Leave blank if unknown" /></label>
+      <button class="button button-primary" type="submit">Add member</button>
+    </form>
+  </details>
+</section>
+
+<section class="admin-panel" id="contributions">
+  <div class="admin-section-heading">
+    <div><p class="eyebrow dark">Finance</p><h2>Contribution records</h2></div>
+  </div>
+  <p>Saving a member and month again will update that contribution record.</p>
+  <form class="site-form admin-inline-form" action="{{ url_for('admin_record_contribution') }}" method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    <label>Member
+      <select name="member_id" required>
+        {% for member in members %}<option value="{{ member.id }}">{{ member.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Contribution month<input name="month" type="month" value="{{ latest_month }}" required /></label>
+    <label>Amount (Sh.)<input name="amount" type="number" min="0" step="1" value="{{ monthly_contribution }}" required /></label>
+    <button class="button button-primary" type="submit">Save contribution</button>
+  </form>
+  <form class="site-form admin-inline-form" action="{{ url_for('admin_update_monthly_contribution') }}" method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    <label>Expected monthly contribution per member (Sh.)
+      <input name="monthly_contribution" type="number" min="0" step="1" value="{{ monthly_contribution }}" required />
+    </label>
+    <button class="button button-plain" type="submit">Update expected amount</button>
+  </form>
+  <div class="admin-table-wrap">
+    <table class="admin-table">
+      <thead><tr><th>Month</th><th>Total received</th><th>Members recorded</th></tr></thead>
+      <tbody>
+      {% for row in monthly_records %}
+        <tr><td>{{ row.month }}</td><td>Sh. {{ "{:,}".format(row.total) }}</td><td>{{ row.member_count }}</td></tr>
+      {% else %}
+        <tr><td colspan="3">No contribution records yet.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="admin-panel" id="meetings">
+  <div class="admin-section-heading">
+    <div><p class="eyebrow dark">Calendar</p><h2>Annual meeting details</h2></div>
+  </div>
+  <p>Update the existing year or enter a new year to add another meeting to the public page.</p>
+  <form class="site-form admin-form-grid" action="{{ url_for('admin_save_meeting') }}" method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    <label>Year<input name="year" type="number" min="2020" max="2100" value="{{ meeting.year if meeting else '' }}" required /></label>
+    <label>Host<input name="host" maxlength="100" value="{{ meeting.host if meeting else '' }}" required /></label>
+    <label>Host role<input name="host_role" maxlength="100" value="{{ meeting.host_role if meeting else '' }}" required /></label>
+    <label>Group name<input name="group_name" maxlength="100" value="{{ meeting.group_name if meeting else '' }}" required /></label>
+    <label>Location<input name="location" maxlength="200" value="{{ meeting.location if meeting else '' }}" required /></label>
+    <label>Meeting date (optional)<input name="meeting_date" type="date" value="{{ meeting.meeting_date if meeting else '' }}" /></label>
+    <label class="form-wide">Group description<textarea name="group_description" maxlength="300" rows="2" required>{{ meeting.group_description if meeting else '' }}</textarea></label>
+    <button class="button button-primary" type="submit">Save meeting details</button>
+  </form>
+  <ul class="meeting-year-list">
+    {% for item in meetings %}<li><strong>{{ item.year }}</strong> · {{ item.location }} · Hosted by {{ item.host }}</li>{% endfor %}
+  </ul>
+</section>
+
+<section class="admin-panel" id="announcements">
+  <div class="admin-section-heading">
+    <div><p class="eyebrow dark">News</p><h2>Announcements</h2></div>
+  </div>
+  <form class="site-form admin-form-grid" action="{{ url_for('admin_add_announcement') }}" method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    <label class="form-wide">Title<input name="title" maxlength="120" required /></label>
+    <label class="form-wide">Announcement<textarea name="body" maxlength="2000" rows="3" required></textarea></label>
+    <button class="button button-primary" type="submit">Publish announcement</button>
+  </form>
+  <div class="admin-record-list">
+    {% for item in announcements %}
+    <article class="admin-record">
+      <div><h3>{{ item.title }}</h3><p>{{ item.body }}</p><small>{{ item.created_at }}</small></div>
+      <form action="{{ url_for('admin_delete_announcement', announcement_id=item.id) }}" method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <button class="button button-plain" type="submit">Remove</button>
+      </form>
+    </article>
+    {% else %}
+    <p>No announcements published yet.</p>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="admin-panel" id="rsvps">
+  <div class="admin-section-heading">
+    <div><p class="eyebrow dark">Attendance</p><h2>Meeting RSVPs</h2></div>
+  </div>
+  <div class="admin-table-wrap">
+    <table class="admin-table">
+      <thead><tr><th>Year</th><th>Name</th><th>Contact</th><th>Attendance</th><th>Note</th></tr></thead>
+      <tbody>
+      {% for item in rsvps %}
+        <tr><td>{{ item.year }}</td><td>{{ item.name }}</td><td>{{ item.contact }}</td><td>{{ item.attendance }}</td><td>{{ item.note }}</td></tr>
+      {% else %}
+        <tr><td colspan="5">No RSVPs received yet.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="admin-panel" id="messages">
+  <div class="admin-section-heading">
+    <div><p class="eyebrow dark">Inbox</p><h2>Contact messages</h2></div>
+  </div>
+  <div class="admin-record-list">
+    {% for item in messages %}
+    <article class="admin-record admin-message">
+      <div><h3>{{ item.subject }}</h3><p>{{ item.message }}</p><small>{{ item.name }} · {{ item.email }} · {{ item.created_at }}</small></div>
+      <form action="{{ url_for('admin_update_message_status', message_id=item.id) }}" method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <label>Status
+          <select name="status">
+            {% for status in ("New", "Reviewed", "Resolved") %}<option value="{{ status }}" {% if item.status == status %}selected{% endif %}>{{ status }}</option>{% endfor %}
+          </select>
+        </label>
+        <button class="button button-plain" type="submit">Update</button>
+      </form>
+    </article>
+    {% else %}
+    <p>No contact messages yet.</p>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

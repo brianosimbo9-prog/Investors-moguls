@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#071f18" />
+    <title>Members | INVESTORS</title>
+    <meta
+      name="description"
+      content="Meet the members of INVESTORS and view official payment details."
+    />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body id="top">
+    <header class="site-header">
+      <nav class="nav container" aria-label="Primary navigation">
+        <a class="brand" href="/" aria-label="INVESTORS home">
+          <span class="brand-mark">I</span>
+          <span>INVESTORS</span>
+        </a>
+        <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-links">
+          <span></span><span></span><span></span>
+        </button>
+        <div class="nav-links" id="nav-links">
+          <a href="/">Home</a>
+          <a href="/officials/">The Officials</a>
+          <a class="active" href="/members/">Members</a>
+          <a href="/contact/">Contact</a>
+        </div>
+      </nav>
+    </header>
+
+    <main>
+      <section class="page-hero">
+        <div class="container">
+          <p class="eyebrow">The group</p>
+          <h1>Many minds. One vision.</h1>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="container">
+          <section
+            class="contribution-summary"
+            aria-label="Table banking contribution summary"
+          >
+            <article class="contribution-stat">
+              <span>Monthly contribution per member</span>
+              <strong id="monthly-per-member">Sh. 5,000</strong>
+            </article>
+            <article class="contribution-stat">
+              <span>Monthly group contributions</span>
+              <strong id="monthly-group-total">Sh. 60,000</strong>
+            </article>
+            <article class="contribution-stat">
+              <span>Total contributions to date</span>
+              <strong id="total-group-contributions">Sh. 1,380,000</strong>
+            </article>
+          </section>
+          <p class="contribution-note">
+            Totals are calculated from 12 members contributing Sh. 5,000 each
+            per month through the latest recorded month.
+          </p>
+          <section class="contribution-chart-card" aria-labelledby="chart-title">
+            <div class="chart-heading">
+              <div>
+                <p class="eyebrow dark">Contribution activity</p>
+                <h2 id="chart-title">Monthly group contributions</h2>
+              </div>
+              <label class="chart-filter">Show
+                <select id="chart-period">
+                  <option value="6">Last 6 months</option>
+                  <option value="12" selected>Last 12 months</option>
+                  <option value="all">All records</option>
+                </select>
+              </label>
+            </div>
+            <div class="chart-bars" id="contribution-chart" role="img" aria-label="Monthly contribution chart"></div>
+            <p class="chart-status" id="chart-status" aria-live="polite"></p>
+          </section>
+
+          <div class="member-layout">
+            <div>
+              <div class="section-heading">
+                <p class="eyebrow dark">Membership</p>
+                <h2>Meet our members.</h2>
+                <p class="member-instruction">Select a member to view their savings and contributions.</p>
+              </div>
+              <div class="members-grid">
+                <button class="member-item" type="button" data-member-name="Jaffar Wesonga" data-savings="1700"><span class="member-avatar">JW</span><strong>Jaffar Wesonga</strong></button>
+                <button class="member-item" type="button" data-member-name="Erick Ouma" data-savings="400"><span class="member-avatar">EO</span><strong>Erick Ouma</strong></button>
+                <button class="member-item" type="button" data-member-name="Brian Osimbo" data-savings="0"><span class="member-avatar">BO</span><strong>Brian Osimbo</strong></button>
+                <button class="member-item" type="button" data-member-name="Omar Murunga" data-savings="0"><span class="member-avatar">OM</span><strong>Omar Murunga</strong></button>
+                <button class="member-item" type="button" data-member-name="Diana Beatrice" data-savings="1300"><span class="member-avatar">DB</span><strong>Diana Beatrice</strong></button>
+                <button class="member-item" type="button" data-member-name="Stephen Oduor" data-savings="700"><span class="member-avatar">SO</span><strong>Stephen Oduor</strong></button>
+                <button class="member-item" type="button" data-member-name="Esther Bochaberi" data-savings=""><span class="member-avatar">EB</span><strong>Esther Bochaberi</strong></button>
+                <button class="member-item" type="button" data-member-name="Razia Ibrahim" data-savings="400"><span class="member-avatar">RI</span><strong>Razia Ibrahim</strong></button>
+                <button class="member-item" type="button" data-member-name="Janet Wangatia" data-savings="0"><span class="member-avatar">JW</span><strong>Janet Wangatia</strong></button>
+                <button class="member-item" type="button" data-member-name="Antony Ogutu" data-savings="400"><span class="member-avatar">AO</span><strong>Antony Ogutu</strong></button>
+                <button class="member-item" type="button" data-member-name="Zainab Mukulo" data-savings="700"><span class="member-avatar">ZM</span><strong>Zainab Mukulo</strong></button>
+                <button class="member-item" type="button" data-member-name="Ummi Kweya" data-savings="800"><span class="member-avatar">UK</span><strong>Ummi Kweya</strong></button>
+              </div>
+            </div>
+
+            <aside class="payment-card" aria-label="Payment details">
+              <p class="eyebrow">Pochi payment</p>
+              <h2>Official details</h2>
+              <div class="payment-detail">
+                <span>Send to</span>
+                <strong>0741461244</strong>
+              </div>
+              <div class="payment-detail">
+                <span>Name</span>
+                <strong class="payment-name">Brian Olidhi</strong>
+              </div>
+            </aside>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <dialog class="member-dialog" aria-labelledby="member-dialog-name">
+      <form method="dialog">
+        <button class="dialog-close" aria-label="Close member savings">×</button>
+      </form>
+      <p class="eyebrow dark">Member savings</p>
+      <h2 id="member-dialog-name"></h2>
+      <div class="member-finance-grid">
+        <article class="member-finance-item">
+          <span>Individual savings</span>
+          <strong id="member-individual-savings"></strong>
+        </article>
+        <article class="member-finance-item">
+          <span>Monthly table banking</span>
+          <strong id="member-monthly-contribution"></strong>
+        </article>
+        <article class="member-finance-item">
+          <span id="member-contribution-period">Table banking contributions</span>
+          <strong id="member-total-contribution"></strong>
+        </article>
+      </div>
+      <p class="dialog-note">
+        Table banking totals are based on recorded contributions from the group.
+      </p>
+    </dialog>
+
+    <footer class="footer">
+      <div class="container footer-inner">
+        <a class="brand footer-brand" href="/">
+          <span class="brand-mark">I</span>
+          <span>INVESTORS</span>
+        </a>
+        <p>Growing together since 2025.</p>
+        <a class="footer-contact-link" href="/contact/">Contact us</a>
+        <a class="footer-top" href="#top" aria-label="Back to top">↑</a>
+      </div>
+    </footer>
+    <p class="public-data-error" id="public-data-error" role="alert" hidden></p>
+    <script src="/script.js"></script>
+  </body>
+</html>

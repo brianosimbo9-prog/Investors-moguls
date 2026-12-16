@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#071f18" />
+    <title>Contact | INVESTORS</title>
+    <meta name="description" content="Contact the INVESTORS savings and investment group." />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body id="top">
+    <header class="site-header">
+      <nav class="nav container" aria-label="Primary navigation">
+        <a class="brand" href="/" aria-label="INVESTORS home">
+          <span class="brand-mark">I</span>
+          <span>INVESTORS</span>
+        </a>
+        <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-links">
+          <span></span><span></span><span></span>
+        </button>
+        <div class="nav-links" id="nav-links">
+          <a href="/">Home</a>
+          <a href="/officials/">The Officials</a>
+          <a href="/members/">Members</a>
+          <a class="active" href="/contact/">Contact</a>
+        </div>
+      </nav>
+    </header>
+
+    <main>
+      <section class="page-hero">
+        <div class="container">
+          <p class="eyebrow">Get in touch</p>
+          <h1>We'd be glad to hear from you.</h1>
+        </div>
+      </section>
+      <section class="section">
+        <div class="container contact-layout">
+          <div class="contact-copy">
+            <p class="eyebrow dark">Contact the group</p>
+            <h2>Questions, feedback, or interested in learning more?</h2>
+            <p>Send a message to the group administrators. Your contact details are only shared with the administrators.</p>
+          </div>
+          <form class="site-form contact-form" id="contact-form">
+            <label>Your name
+              <input name="name" autocomplete="name" maxlength="100" required />
+            </label>
+            <label>Email address
+              <input name="email" type="email" autocomplete="email" maxlength="254" required />
+            </label>
+            <label>Subject
+              <input name="subject" maxlength="120" required />
+            </label>
+            <label>Message
+              <textarea name="message" rows="6" maxlength="4000" required></textarea>
+            </label>
+            <button class="button button-primary" type="submit">Send message</button>
+            <p class="form-status" id="contact-status" role="status" aria-live="polite"></p>
+          </form>
+        </div>
+      </section>
+    </main>
+    <footer class="footer">
+      <div class="container footer-inner">
+        <a class="brand footer-brand" href="/">
+          <span class="brand-mark">I</span>
+          <span>INVESTORS</span>
+        </a>
+        <p>Growing together since 2025.</p>
+        <a class="footer-contact-link" href="/contact/">Contact us</a>
+        <a class="footer-top" href="#top" aria-label="Back to top">↑</a>
+      </div>
+    </footer>
+    <p class="public-data-error" id="public-data-error" role="alert" hidden></p>
+    <script src="/script.js"></script>
+  </body>
+</html>

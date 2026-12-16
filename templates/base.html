@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#071f18" />
+    <title>{% block title %}INVESTORS Admin{% endblock %}</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body class="admin-page">
+    <header class="admin-header">
+      <a class="brand" href="/">INVESTORS</a>
+      <nav aria-label="Admin navigation">
+        <a href="/">Public site</a>
+        {% if session.get("admin_id") %}
+        <span>{{ session.get("admin_username") }}</span>
+        <form action="{{ url_for('admin_logout') }}" method="post">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <button type="submit" class="button button-ghost">Sign out</button>
+        </form>
+        {% endif %}
+      </nav>
+    </header>
+    <main class="admin-main">
+      {% with notices = get_flashed_messages(with_categories=true) %}
+        {% if notices %}
+          <div class="flash-list" aria-live="polite">
+            {% for category, notice in notices %}
+              <p class="flash flash-{{ category }}">{{ notice }}</p>
+            {% endfor %}
+          </div>
+        {% endif %}
+      {% endwith %}
+      {% block content %}{% endblock %}
+    </main>
+    <script src="/script.js"></script>
+  </body>
+</html>

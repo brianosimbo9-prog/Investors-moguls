@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Set up Admin | INVESTORS{% endblock %}
+{% block content %}
+<section class="admin-auth-card">
+  <p class="eyebrow dark">First-time setup</p>
+  <h1>Create administrator login</h1>
+  <p>This setup page is available only from this computer. Choose a unique password with at least 12 characters.</p>
+  <form method="post" class="site-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    <label>Username
+      <input name="username" autocomplete="username" minlength="3" maxlength="80" required />
+    </label>
+    <label>Password
+      <input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="256" required />
+    </label>
+    <label>Confirm password
+      <input name="confirm_password" type="password" autocomplete="new-password" minlength="12" maxlength="256" required />
+    </label>
+    <button class="button button-primary" type="submit">Create admin account</button>
+  </form>
+</section>
+{% endblock %}
