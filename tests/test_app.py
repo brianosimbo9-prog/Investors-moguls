@@ -1,6 +1,7 @@
 import os
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from app import DatabaseConnection, app, init_database
 
@@ -24,6 +25,8 @@ class InvestorsAppTests(unittest.TestCase):
             DATABASE=os.path.join(self.temp_dir.name, "test.sqlite3"),
             DATABASE_URL=None,
             ADMIN_SETUP_TOKEN=None,
+            OPENAI_API_KEY=None,
+            OPENAI_MODEL="gpt-6-luna",
         )
         init_database()
         self.client = app.test_client()
@@ -74,6 +77,68 @@ class InvestorsAppTests(unittest.TestCase):
         )
         self.assertEqual(accepted.status_code, 302)
 
+    def test_chat_reports_missing_openai_configuration(self):
+        response = self.client.post(
+            "/api/chat",
+            json={"messages": [{"role": "user", "content": "Hello there"}]},
+            headers={"X-CSRF-Token": self.csrf_token()},
+        )
+
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("not configured", response.get_json()["error"])
+
+    def test_chat_returns_a_member_contribution_from_first_name_without_openai(self):
+        response = self.client.post(
+            "/api/chat",
+            json={"messages": [{"role": "user", "content": "jaffar"}]},
+            headers={"X-CSRF-Token": self.csrf_token()},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        reply = response.get_json()["reply"]
+        self.assertIn("Jaffar Wesonga", reply)
+        self.assertIn("Sh. 115,000", reply)
+        self.assertIn("November 2026", reply)
+        self.assertIn("Sh. 5,000", reply)
+
+    def test_chat_answers_meeting_question_without_openai(self):
+        response = self.client.post(
+            "/api/chat",
+            json={"messages": [{"role": "user", "content": "When is the meeting?"}]},
+            headers={"X-CSRF-Token": self.csrf_token()},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        reply = response.get_json()["reply"]
+        self.assertIn("19 December 2026", reply)
+        self.assertIn("Nambale, Busia County", reply)
+        self.assertIn("Ummi Kweya", reply)
+        self.assertIn("The Moguls", reply)
+
+    def test_chat_sends_only_public_group_aggregates_to_openai(self):
+        app.config["OPENAI_API_KEY"] = "test-api-key"
+        openai_patch = patch("app.OpenAI")
+        mock_client = openai_patch.start()
+        self.addCleanup(openai_patch.stop)
+        mock_client.return_value.responses.create.return_value.output_text = (
+            "The meeting is in Nambale."
+        )
+
+        response = self.client.post(
+            "/api/chat",
+            json={"messages": [{"role": "user", "content": "What are the group's values?"}]},
+            headers={"X-CSRF-Token": self.csrf_token()},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["reply"], "The meeting is in Nambale.")
+        request_data = mock_client.return_value.responses.create.call_args.kwargs
+        self.assertEqual(request_data["model"], "gpt-6-luna")
+        self.assertFalse(request_data["store"])
+        self.assertIn("monthlyContributionPerMemberSh", request_data["instructions"])
+        self.assertNotIn("Jaffar Wesonga", request_data["instructions"])
+        self.assertNotIn('"savings"', request_data["instructions"])
+
     def csrf_token(self):
         return self.client.get("/api/csrf").get_json()["csrfToken"]
 
@@ -110,6 +175,10 @@ class InvestorsAppTests(unittest.TestCase):
         self.assertEqual(data["meeting"]["location"], "Nambale, Busia County")
         self.assertEqual(data["meeting"]["meeting_date"], "2026-12-19")
         self.assertEqual(data["announcements"][0]["title"], "Annual meeting date")
+        self.assertEqual(
+            data["adminWhatsAppUrl"],
+            "https://wa.me/25471461244?text=Hello%2C%20I%20would%20like%20to%20chat%20with%20an%20INVESTORS%20administrator.",
+        )
 
     def test_admin_can_update_contributions_and_meeting_details(self):
         self.assertEqual(self.client.get("/admin/dashboard").status_code, 302)

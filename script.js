@@ -273,6 +273,8 @@ function renderMeetingHistory(meetings) {
 
 function renderPublicData(data) {
   publicData = data;
+  const adminWhatsAppLink = document.querySelector("#chatbot-whatsapp-link");
+  if (adminWhatsAppLink) adminWhatsAppLink.href = data.adminWhatsAppUrl;
   const summary = data.summary;
   setText("#monthly-per-member", formatShillings(summary.monthlyContribution));
   setText("#monthly-group-total", formatShillings(summary.monthlyGroupTotal));
@@ -360,5 +362,158 @@ if (contactForm) {
 if (chartPeriod) {
   chartPeriod.addEventListener("change", () => {
     if (publicData) renderChart(publicData.summary.months);
+  });
+}
+
+if (!document.body.classList.contains("admin-page")) {
+  const chatbot = document.createElement("div");
+  chatbot.className = "chatbot";
+  chatbot.innerHTML = `
+    <button class="chatbot-launcher" type="button" aria-expanded="false" aria-controls="chatbot-panel">
+      <span class="chatbot-launcher-mark" aria-hidden="true">+</span>
+      <span>Ask us</span>
+    </button>
+    <section class="chatbot-panel" id="chatbot-panel" role="dialog" aria-labelledby="chatbot-title" hidden>
+      <header class="chatbot-header">
+        <div>
+          <p class="chatbot-kicker">AI assistant</p>
+          <h2 id="chatbot-title">The INVESTORS</h2>
+        </div>
+        <button class="chatbot-close" type="button" aria-label="Close chat">×</button>
+      </header>
+      <p class="chatbot-privacy">Ask about details on this website, or type a member's first name to check table-banking contributions. Don't share private information.</p>
+      <div class="chatbot-options" role="group" aria-label="Choose a chat topic">
+        <button class="chatbot-option chatbot-prompt" type="button" data-prompt="When is the next meeting?">Meeting details</button>
+        <button class="chatbot-option chatbot-prompt" type="button" data-prompt="I want to check a member's contribution.">Check a contribution</button>
+        <button class="chatbot-option chatbot-prompt" type="button" data-prompt="Who are the group officials?">Officials</button>
+        <button class="chatbot-option chatbot-prompt" type="button" data-prompt="What are the payment details?">Payment details</button>
+        <a class="chatbot-option chatbot-option-admin" id="chatbot-whatsapp-link" href="/contact/" target="_blank" rel="noopener noreferrer">Chat with admin on WhatsApp</a>
+      </div>
+      <div class="chatbot-messages" role="log" aria-live="polite" aria-relevant="additions text"></div>
+      <form class="chatbot-form">
+        <label class="chatbot-label" for="chatbot-input">Your message</label>
+        <textarea id="chatbot-input" name="message" rows="2" maxlength="1200" placeholder="Type a question..." required></textarea>
+        <div class="chatbot-form-footer">
+          <span class="chatbot-status" role="status" aria-live="polite"></span>
+          <button class="chatbot-send" type="submit">Send</button>
+        </div>
+      </form>
+    </section>
+  `;
+  document.body.append(chatbot);
+
+  const launcher = chatbot.querySelector(".chatbot-launcher");
+  const panel = chatbot.querySelector(".chatbot-panel");
+  const closeButton = chatbot.querySelector(".chatbot-close");
+  const chatLog = chatbot.querySelector(".chatbot-messages");
+  const chatForm = chatbot.querySelector(".chatbot-form");
+  const chatInput = chatbot.querySelector("#chatbot-input");
+  const sendButton = chatbot.querySelector(".chatbot-send");
+  const chatStatus = chatbot.querySelector(".chatbot-status");
+  const promptButtons = chatbot.querySelectorAll(".chatbot-prompt");
+  const chatHistory = [];
+
+  function appendChatMessage(role, text) {
+    const message = document.createElement("p");
+    message.className = `chatbot-message chatbot-message-${role}`;
+    message.textContent = text;
+    chatLog.append(message);
+    chatLog.scrollTop = chatLog.scrollHeight;
+  }
+
+  appendChatMessage(
+    "assistant",
+    "Hi! Choose a topic below, ask me anything about the website, or type a member's first name to check their recorded table-banking contributions.",
+  );
+
+  promptButtons.forEach((button) => {
+    button.addEventListener("click", () => {
+      if (chatInput.disabled) return;
+      chatInput.value = button.dataset.prompt;
+      chatForm.requestSubmit();
+    });
+  });
+
+  function openChat() {
+    panel.hidden = false;
+    launcher.setAttribute("aria-expanded", "true");
+    launcher.hidden = true;
+    chatInput.focus();
+  }
+
+  function closeChat() {
+    panel.hidden = true;
+    launcher.hidden = false;
+    launcher.setAttribute("aria-expanded", "false");
+    launcher.focus();
+  }
+
+  launcher.addEventListener("click", openChat);
+  closeButton.addEventListener("click", closeChat);
+  panel.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") closeChat();
+  });
+  chatInput.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      chatForm.requestSubmit();
+    }
+  });
+
+  chatForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const message = chatInput.value.trim();
+    if (!message) return;
+
+    chatHistory.push({ role: "user", content: message });
+    if (chatHistory.length > 10) chatHistory.splice(0, chatHistory.length - 10);
+    appendChatMessage("user", message);
+    chatInput.value = "";
+    chatInput.disabled = true;
+    sendButton.disabled = true;
+    promptButtons.forEach((button) => {
+      button.disabled = true;
+    });
+    chatForm.setAttribute("aria-busy", "true");
+    chatStatus.textContent = "Thinking...";
+
+    try {
+      const csrfResponse = publicData?.csrfToken
+        ? { ok: true, json: async () => ({ csrfToken: publicData.csrfToken }) }
+        : await fetch("/api/csrf");
+      if (!csrfResponse.ok) throw new Error("Unable to start a chat. Please refresh the page.");
+      const { csrfToken } = await csrfResponse.json();
+      const response = await fetch("/api/chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRF-Token": csrfToken,
+        },
+        body: JSON.stringify({ messages: chatHistory.slice(-8) }),
+      });
+      const contentType = response.headers.get("content-type") || "";
+      if (!contentType.includes("application/json")) {
+        throw new Error(
+          "The chat service returned an unexpected response. Please refresh and try again.",
+        );
+      }
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "The assistant is unavailable.");
+
+      chatHistory.push({ role: "assistant", content: result.reply });
+      if (chatHistory.length > 10) chatHistory.splice(0, chatHistory.length - 10);
+      appendChatMessage("assistant", result.reply);
+      chatStatus.textContent = "";
+    } catch (error) {
+      chatStatus.textContent = error.message;
+    } finally {
+      chatInput.disabled = false;
+      sendButton.disabled = false;
+      promptButtons.forEach((button) => {
+        button.disabled = false;
+      });
+      chatForm.removeAttribute("aria-busy");
+      chatInput.focus();
+    }
   });
 }

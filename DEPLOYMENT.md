@@ -14,6 +14,10 @@ local development and tests continue to use SQLite.
      deployments.
    - `ADMIN_SETUP_TOKEN`: a separate, temporary random token for first-time
      administrator setup.
+   - `ADMIN_WHATSAPP_NUMBER`: admin WhatsApp number in international format
+     without spaces (defaults to the number supplied for this site).
+   - `OPENAI_API_KEY`: your OpenAI API key, kept server-side.
+   - `OPENAI_MODEL` (optional): model ID; defaults to `gpt-6-luna`.
 3. Deploy from the project root. On its first request, the app creates its
    tables and inserts the initial group data. It does not need to contact Neon
    while Vercel is building the function.
@@ -30,3 +34,26 @@ python -c "import secrets; print(secrets.token_urlsafe(48))"
 Do not commit real connection strings or secret values. The existing local
 SQLite database is not copied automatically to Neon; import it separately if
 it contains changes you need to keep.
+
+The public chat endpoint sends the visitor's recent messages and aggregate
+public website facts to OpenAI with Responses API storage disabled. First-name
+lookups for member savings and contributions are calculated by the site, so
+individual financial records are not sent to OpenAI. Contact details, RSVPs, and
+administrator records are not sent. Set an OpenAI project usage limit to
+control API spending. Common website FAQs (meeting, group, payment, officials,
+contribution summaries, and contact details) are answered directly from the
+site's data even before an OpenAI key is configured; broader questions require
+`OPENAI_API_KEY`.
+
+The chatbot includes quick topic choices and a WhatsApp link with a prefilled
+message to the administrator. The visitor reviews and sends that message in
+WhatsApp. The configured phone number is visible to site visitors.
+
+For local development, set `OPENAI_API_KEY` in the PowerShell session before
+starting Flask:
+
+```powershell
+$env:OPENAI_API_KEY = "your-key"
+$env:ADMIN_WHATSAPP_NUMBER = "25471461244"
+python app.py
+```
