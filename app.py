@@ -64,7 +64,7 @@ if not secret_key:
     secret_key = _get_local_secret()
 
 admin_whatsapp_number = os.environ.get(
-    "ADMIN_WHATSAPP_NUMBER", "25471461244"
+    "ADMIN_WHATSAPP_NUMBER", "254741461244"
 ).strip()
 if not re.fullmatch(r"\+?[1-9]\d{7,14}", admin_whatsapp_number):
     raise RuntimeError(

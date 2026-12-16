@@ -177,7 +177,7 @@ class InvestorsAppTests(unittest.TestCase):
         self.assertEqual(data["announcements"][0]["title"], "Annual meeting date")
         self.assertEqual(
             data["adminWhatsAppUrl"],
-            "https://wa.me/25471461244?text=Hello%2C%20I%20would%20like%20to%20chat%20with%20an%20INVESTORS%20administrator.",
+            "https://wa.me/254741461244?text=Hello%2C%20I%20would%20like%20to%20chat%20with%20an%20INVESTORS%20administrator.",
         )
 
     def test_admin_can_update_contributions_and_meeting_details(self):

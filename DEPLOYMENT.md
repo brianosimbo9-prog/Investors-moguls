@@ -54,6 +54,6 @@ starting Flask:
 
 ```powershell
 $env:OPENAI_API_KEY = "your-key"
-$env:ADMIN_WHATSAPP_NUMBER = "25471461244"
+$env:ADMIN_WHATSAPP_NUMBER = "254741461244"
 python app.py
 ```
