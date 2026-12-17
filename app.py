@@ -920,6 +920,16 @@ def chatbot_script():
     return send_from_directory(PROJECT_ROOT, "chatbot.js")
 
 
+@app.get("/service-worker.js")
+def service_worker():
+    response = send_from_directory(
+        PROJECT_ROOT / "static", "service-worker.js"
+    )
+    response.headers["Service-Worker-Allowed"] = "/"
+    response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
 @app.get("/api/public-data")
 def public_data():
     if app.config.get("TESTING"):

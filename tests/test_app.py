@@ -267,6 +267,43 @@ class InvestorsAppTests(unittest.TestCase):
         self.assertIn(b"The INVESTORS", response.data)
         response.close()
 
+    def test_pwa_manifest_service_worker_and_offline_page_are_served(self):
+        manifest = self.client.get("/static/manifest.webmanifest")
+        self.assertEqual(manifest.status_code, 200)
+        self.assertEqual(manifest.get_json()["name"], "Investors Moguls")
+        manifest.close()
+
+        service_worker = self.client.get("/service-worker.js")
+        self.assertEqual(service_worker.status_code, 200)
+        self.assertEqual(service_worker.headers["Service-Worker-Allowed"], "/")
+        worker_text = service_worker.get_data(as_text=True)
+        self.assertIn('url.pathname.startsWith("/api/")', worker_text)
+        self.assertIn('url.pathname.startsWith("/admin")', worker_text)
+        self.assertIn('fetch(request, { cache: "no-store" })', worker_text)
+        service_worker.close()
+
+        offline = self.client.get("/static/offline.html")
+        self.assertEqual(offline.status_code, 200)
+        self.assertIn(b"You are offline. Reconnect to see latest balances.", offline.data)
+        offline.close()
+
+        homepage = self.client.get("/")
+        self.assertIn(b'rel="manifest"', homepage.data)
+        self.assertIn(b'rel="apple-touch-icon"', homepage.data)
+        homepage.close()
+
+        for path, size in (
+            ("/static/icons/icon-192.png", 192),
+            ("/static/icons/icon-512.png", 512),
+            ("/static/icons/icon-maskable-512.png", 512),
+        ):
+            icon = self.client.get(path)
+            self.assertEqual(icon.status_code, 200)
+            self.assertTrue(icon.data.startswith(b"\x89PNG\r\n\x1a\n"))
+            self.assertEqual(int.from_bytes(icon.data[16:20], "big"), size)
+            self.assertEqual(int.from_bytes(icon.data[20:24], "big"), size)
+            icon.close()
+
     def test_public_data_uses_fallback_when_database_refresh_fails(self):
         failed_refresh = Future()
         failed_refresh.set_exception(RuntimeError("Neon unavailable"))

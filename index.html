@@ -3,12 +3,14 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#071f18" />
+    <meta name="theme-color" content="#06231B" />
     <title>INVESTORS | Savings & Investment Group</title>
     <meta
       name="description"
       content="INVESTORS is a savings and investment group built on trust, unity, and shared growth."
     />
+    <link rel="manifest" href="/static/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/static/icons/icon-192.png" />
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body id="top" class="home-page">
@@ -248,7 +250,7 @@
               <input name="name" autocomplete="name" maxlength="100" required />
             </label>
             <label>Phone or email
-              <input name="contact" autocomplete="email" maxlength="254" required />
+              <input name="contact" autocomplete="on" maxlength="254" required />
             </label>
             <label>Will you attend?
               <select name="attendance" required>
@@ -280,6 +282,14 @@
       </div>
     </footer>
     <p class="public-data-error" id="public-data-error" role="alert" hidden></p>
+    <div class="install-banner" id="install-banner" role="region" aria-label="Install Investors Moguls" hidden>
+      <div class="install-banner-copy">
+        <strong>Install Investors Moguls</strong>
+        <span id="install-banner-message">Add the app to your home screen for quick access.</span>
+      </div>
+      <button class="install-banner-action" id="install-banner-action" type="button">Install app</button>
+      <button class="install-banner-dismiss" id="install-banner-dismiss" type="button" aria-label="Dismiss install app prompt">×</button>
+    </div>
     <script src="/script.js"></script>
   </body>
 </html>

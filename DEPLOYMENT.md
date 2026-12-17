@@ -55,6 +55,13 @@ The chatbot includes quick topic choices and a WhatsApp link with a prefilled
 message to the administrator. The visitor reviews and sends that message in
 WhatsApp. The configured phone number is visible to site visitors.
 
+The public site is installable as a PWA over HTTPS (or localhost during
+development). The root-scoped service worker caches only the versioned static
+shell and offline page; pages and API requests containing member, financial, or
+administrator data are always fetched from the network and are never cached.
+When offline, the app displays a reconnect notice and does not show saved
+balances. iPhone users can install from Safari using Share → Add to Home Screen.
+
 For local development, set `OPENAI_API_KEY` in the PowerShell session before
 starting Flask:
 

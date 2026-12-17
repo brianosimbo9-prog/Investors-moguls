@@ -22,8 +22,8 @@
     {% for member in members %}
     <form class="admin-member-row" action="{{ url_for('admin_update_member', member_id=member.id) }}" method="post">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-      <label>Name<input name="name" maxlength="100" value="{{ member.name }}" required /></label>
-      <label>Individual savings (Sh.)<input name="savings" type="number" min="0" step="1" value="{{ member.savings if member.savings is not none else '' }}" placeholder="Not provided" /></label>
+      <label>Name<input name="name" autocomplete="name" maxlength="100" value="{{ member.name }}" required /></label>
+      <label>Individual savings (Sh.)<input name="savings" type="number" inputmode="numeric" min="0" step="1" value="{{ member.savings if member.savings is not none else '' }}" placeholder="Not provided" /></label>
       <button class="button button-primary" type="submit">Save</button>
     </form>
     {% endfor %}
@@ -32,8 +32,8 @@
     <summary>Add a member</summary>
     <form class="site-form admin-inline-form" action="{{ url_for('admin_add_member') }}" method="post">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-      <label>Member name<input name="name" maxlength="100" required /></label>
-      <label>Individual savings (Sh.)<input name="savings" type="number" min="0" step="1" placeholder="Leave blank if unknown" /></label>
+      <label>Member name<input name="name" autocomplete="name" maxlength="100" required /></label>
+      <label>Individual savings (Sh.)<input name="savings" type="number" inputmode="numeric" min="0" step="1" placeholder="Leave blank if unknown" /></label>
       <button class="button button-primary" type="submit">Add member</button>
     </form>
   </details>
@@ -51,14 +51,14 @@
         {% for member in members %}<option value="{{ member.id }}">{{ member.name }}</option>{% endfor %}
       </select>
     </label>
-    <label>Contribution month<input name="month" type="month" value="{{ latest_month }}" required /></label>
-    <label>Amount (Sh.)<input name="amount" type="number" min="0" step="1" value="{{ monthly_contribution }}" required /></label>
+    <label>Contribution month<input name="month" type="month" inputmode="numeric" value="{{ latest_month }}" required /></label>
+    <label>Amount (Sh.)<input name="amount" type="number" inputmode="numeric" min="0" step="1" value="{{ monthly_contribution }}" required /></label>
     <button class="button button-primary" type="submit">Save contribution</button>
   </form>
   <form class="site-form admin-inline-form" action="{{ url_for('admin_update_monthly_contribution') }}" method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
     <label>Expected monthly contribution per member (Sh.)
-      <input name="monthly_contribution" type="number" min="0" step="1" value="{{ monthly_contribution }}" required />
+      <input name="monthly_contribution" type="number" inputmode="numeric" min="0" step="1" value="{{ monthly_contribution }}" required />
     </label>
     <button class="button button-plain" type="submit">Update expected amount</button>
   </form>
@@ -83,7 +83,7 @@
   <p>Update the existing year or enter a new year to add another meeting to the public page.</p>
   <form class="site-form admin-form-grid" action="{{ url_for('admin_save_meeting') }}" method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-    <label>Year<input name="year" type="number" min="2020" max="2100" value="{{ meeting.year if meeting else '' }}" required /></label>
+    <label>Year<input name="year" type="number" inputmode="numeric" min="2020" max="2100" value="{{ meeting.year if meeting else '' }}" required /></label>
     <label>Host<input name="host" maxlength="100" value="{{ meeting.host if meeting else '' }}" required /></label>
     <label>Host role<input name="host_role" maxlength="100" value="{{ meeting.host_role if meeting else '' }}" required /></label>
     <label>Group name<input name="group_name" maxlength="100" value="{{ meeting.group_name if meeting else '' }}" required /></label>

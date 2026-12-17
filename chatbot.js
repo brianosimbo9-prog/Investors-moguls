@@ -32,6 +32,7 @@ if (!document.body.classList.contains("admin-page")) {
           <button class="chatbot-option chatbot-prompt" type="button" data-prompt="I want to check a member's contribution."><span class="chatbot-option-index" aria-hidden="true">02</span>Check a contribution</button>
           <button class="chatbot-option chatbot-prompt" type="button" data-prompt="Who are the group officials?"><span class="chatbot-option-index" aria-hidden="true">03</span>Officials</button>
           <button class="chatbot-option chatbot-prompt" type="button" data-prompt="What are the payment details?"><span class="chatbot-option-index" aria-hidden="true">04</span>Payment details</button>
+          <button class="chatbot-option chatbot-prompt" type="button" data-prompt="Install the app" data-install-help="true"><span class="chatbot-option-index" aria-hidden="true">05</span>Install the app</button>
         </div>
         <a class="chatbot-option chatbot-option-admin" id="chatbot-whatsapp-link" href="/contact/" target="_blank" rel="noopener noreferrer"><span class="chatbot-whatsapp-mark" aria-hidden="true">WA</span>Chat with admin on WhatsApp<span class="chatbot-option-arrow" aria-hidden="true">↗</span></a>
       </div>
@@ -157,6 +158,74 @@ if (!document.body.classList.contains("admin-page")) {
 
   const welcomeMessage =
     "Welcome! Ask about the website or type a member's first name to check contributions.";
+  const installInstructions = `📱 Install Investors Moguls on your phone
+
+Android (Chrome):
+1. Open investors-moguls.vercel.app in Chrome
+2. Tap "Install app" if it appears, or tap the 3 dots ⋮ at top right
+3. Tap "Install app" or "Add to Home screen"
+4. Tap Install. The Moguls icon will appear on your phone like a normal app.
+
+iPhone (Safari):
+1. Open investors-moguls.vercel.app in Safari
+2. Tap the Share button ⬆️ at the bottom
+3. Scroll and tap "Add to Home Screen"
+4. Tap Add.
+
+Note: This is not from Play Store, it installs directly from our official link. It is safe, small, and updates automatically. You will still log in with your normal details. If install does not appear, update Chrome, open the link again, and wait a few seconds.`;
+
+  function addToChatHistory(role, content) {
+    chatHistory.push({ role, content });
+    if (chatHistory.length > 10) chatHistory.splice(0, chatHistory.length - 10);
+  }
+
+  function appendInstallFollowupActions() {
+    const actions = document.createElement("div");
+    actions.className = "chatbot-install-actions";
+    actions.setAttribute("role", "group");
+    actions.setAttribute("aria-label", "Installation feedback");
+
+    [
+      [
+        "I have installed it",
+        "Karibu sana! 🎉 Open the Moguls icon anytime to check meetings and savings. Need help with anything else?",
+      ],
+      [
+        "It is not working",
+        "Sorry about that. Tell me: are you on Android or iPhone, and what do you see on your screen? You can also continue using the website normally, everything works the same.",
+      ],
+    ].forEach(([label, reply]) => {
+      const button = document.createElement("button");
+      button.className = "chatbot-install-action";
+      button.type = "button";
+      button.textContent = label;
+      button.addEventListener("click", () => {
+        actions.remove();
+        addToChatHistory("user", label);
+        addToChatHistory("assistant", reply);
+        appendChatMessage("assistant", reply);
+        chatInput.focus();
+      });
+      actions.append(button);
+    });
+
+    chatLog.append(actions);
+    chatLog.scrollTop = chatLog.scrollHeight;
+  }
+
+  function isInstallQuestion(message) {
+    return /\b(?:install(?:ation)?|download(?:ing)?\s+(?:the\s+)?app|apps?|add\s+to\s+(?:the\s+)?home\s+screen|phone\s+app|apk)\b/i.test(
+      message,
+    );
+  }
+
+  function answerInstallQuestion(message) {
+    addToChatHistory("user", message);
+    appendChatMessage("user", message);
+    addToChatHistory("assistant", installInstructions);
+    appendChatMessage("assistant", installInstructions);
+    appendInstallFollowupActions();
+  }
 
   function resizeChatInput() {
     chatInput.style.height = "auto";
@@ -223,8 +292,15 @@ if (!document.body.classList.contains("admin-page")) {
     const message = chatInput.value.trim();
     if (!message) return;
 
-    chatHistory.push({ role: "user", content: message });
-    if (chatHistory.length > 10) chatHistory.splice(0, chatHistory.length - 10);
+    if (isInstallQuestion(message)) {
+      chatInput.value = "";
+      resizeChatInput();
+      updateSendButton();
+      answerInstallQuestion(message);
+      return;
+    }
+
+    addToChatHistory("user", message);
     const questionBubble = appendChatMessage("user", message);
     chatInput.value = "";
     resizeChatInput();

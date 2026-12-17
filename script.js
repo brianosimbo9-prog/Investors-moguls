@@ -9,6 +9,85 @@ if (isDecember && !document.body.classList.contains("admin-page")) {
   });
 }
 
+if (!document.body.classList.contains("admin-page")) {
+  const isLocalhost = ["localhost", "127.0.0.1", "::1"].includes(
+    window.location.hostname,
+  );
+  if ("serviceWorker" in navigator && (window.location.protocol === "https:" || isLocalhost)) {
+    navigator.serviceWorker
+      .register("/service-worker.js")
+      .catch((error) => console.error("Service worker registration failed.", error));
+  }
+}
+
+const installBanner = document.querySelector("#install-banner");
+const installBannerMessage = document.querySelector("#install-banner-message");
+const installBannerAction = document.querySelector("#install-banner-action");
+const installBannerDismiss = document.querySelector("#install-banner-dismiss");
+let pendingInstallPrompt = null;
+
+if (installBanner && installBannerMessage && installBannerAction) {
+  let bannerDismissed = false;
+  const isStandalone =
+    window.matchMedia("(display-mode: standalone)").matches ||
+    navigator.standalone === true;
+  const isIos =
+    /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+  const showInstallBanner = (message, actionLabel) => {
+    if (bannerDismissed || isStandalone) return;
+    installBannerMessage.textContent = message;
+    installBannerAction.textContent = actionLabel;
+    installBanner.hidden = false;
+  };
+
+  window.addEventListener("beforeinstallprompt", (event) => {
+    event.preventDefault();
+    pendingInstallPrompt = event;
+    showInstallBanner("Install the app for quick access on your phone.", "Install app");
+  });
+
+  window.addEventListener("appinstalled", () => {
+    pendingInstallPrompt = null;
+    installBanner.hidden = true;
+  });
+
+  if (isIos) {
+    showInstallBanner("On iPhone: tap Share, then Add to Home Screen.", "How to install");
+  }
+
+  installBannerAction.addEventListener("click", async () => {
+    if (pendingInstallPrompt) {
+      const installEvent = pendingInstallPrompt;
+      pendingInstallPrompt = null;
+      try {
+        await installEvent.prompt();
+        await installEvent.userChoice;
+        installBanner.hidden = true;
+      } catch (error) {
+        console.error("The install prompt could not be opened.", error);
+        installBannerMessage.textContent =
+          "The install prompt could not open. Use the chatbot for installation steps.";
+        installBannerAction.textContent = "Close";
+      }
+      return;
+    }
+
+    if (isIos) {
+      installBannerMessage.textContent =
+        "In Safari, tap Share ⬆️, scroll down, choose “Add to Home Screen”, then tap Add.";
+    } else if (installBannerAction.textContent === "Close") {
+      installBanner.hidden = true;
+    }
+  });
+
+  installBannerDismiss?.addEventListener("click", () => {
+    bannerDismissed = true;
+    installBanner.hidden = true;
+  });
+}
+
 if (navToggle && navLinks) {
   const setNavigationOpen = (isOpen) => {
     navLinks.classList.toggle("open", isOpen);
@@ -391,6 +470,82 @@ function renderHomeStats(memberCount) {
   });
 }
 
+function beginFormSubmit(form, submitter) {
+  if (form.dataset.submitting === "true") return false;
+  form.dataset.submitting = "true";
+  form.setAttribute("aria-busy", "true");
+  const button =
+    submitter instanceof HTMLButtonElement
+      ? submitter
+      : form.querySelector('button[type="submit"], input[type="submit"]');
+  if (button) {
+    form._pendingSubmitButton = button;
+    form._pendingSubmitButtonWasDisabled = button.disabled;
+    button.disabled = true;
+  }
+  return true;
+}
+
+function endFormSubmit(form) {
+  form.dataset.submitting = "false";
+  form.removeAttribute("aria-busy");
+  if (form._pendingSubmitButton) {
+    form._pendingSubmitButton.disabled = form._pendingSubmitButtonWasDisabled;
+    form._pendingSubmitButton = null;
+  }
+}
+
+document.addEventListener(
+  "submit",
+  (event) => {
+    const form = event.target;
+    if (
+      !(form instanceof HTMLFormElement) ||
+      form.matches(".chatbot-form") ||
+      form.method === "dialog"
+    ) {
+      return;
+    }
+    if (!beginFormSubmit(form, event.submitter)) event.preventDefault();
+  },
+  true,
+);
+
+document.addEventListener("focusin", (event) => {
+  if (event.target.closest("form")) {
+    document.body.classList.add("form-is-active");
+  }
+});
+document.addEventListener("focusout", (event) => {
+  if (
+    event.target.closest("form") &&
+    !(
+      event.relatedTarget instanceof Element &&
+      event.relatedTarget.closest("form")
+    )
+  ) {
+    document.body.classList.remove("form-is-active");
+  }
+});
+
+const submitButtons = document.querySelectorAll(
+  'form button[type="submit"], form input[type="submit"]',
+);
+if ("IntersectionObserver" in window && submitButtons.length > 0) {
+  const visibleSubmitButtons = new Set();
+  const submitButtonObserver = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (entry.isIntersecting) visibleSubmitButtons.add(entry.target);
+      else visibleSubmitButtons.delete(entry.target);
+    });
+    document.body.classList.toggle(
+      "form-submit-visible",
+      visibleSubmitButtons.size > 0,
+    );
+  });
+  submitButtons.forEach((button) => submitButtonObserver.observe(button));
+}
+
 function renderPublicData(data) {
   publicData = data;
   window.investorsPublicData = data;
@@ -432,7 +587,11 @@ const publicDataRequest = fetch("/api/public-data")
   });
 
 async function submitJsonForm(form, endpoint, statusElement) {
+  if (form.dataset.submitting !== "true" && !beginFormSubmit(form)) return;
   statusElement.textContent = "Sending…";
+  statusElement.setAttribute("role", "status");
+  statusElement.setAttribute("aria-live", "polite");
+  statusElement.classList.remove("is-error", "is-success");
   try {
     await publicDataRequest;
     const tokenResponse = publicData?.csrfToken
@@ -450,12 +609,26 @@ async function submitJsonForm(form, endpoint, statusElement) {
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "The request could not be completed.");
     statusElement.textContent = result.message;
+    statusElement.classList.add("is-success");
     form.reset();
     if (form.id === "rsvp-form" && publicData?.meeting) {
       document.querySelector("#rsvp-year").value = publicData.meeting.year;
     }
+    statusElement.scrollIntoView({
+      block: "nearest",
+      behavior: prefersReducedMotion ? "auto" : "smooth",
+    });
   } catch (error) {
     statusElement.textContent = error.message;
+    statusElement.classList.add("is-error");
+    statusElement.setAttribute("role", "alert");
+    statusElement.setAttribute("aria-live", "assertive");
+    statusElement.scrollIntoView({
+      block: "nearest",
+      behavior: prefersReducedMotion ? "auto" : "smooth",
+    });
+  } finally {
+    endFormSubmit(form);
   }
 }
 
@@ -516,3 +689,10 @@ if (!document.body.classList.contains("admin-page")) {
     scheduleChatbotLoad();
   }
 }
+
+document.querySelectorAll(".flash").forEach((message) => {
+  message.scrollIntoView({
+    block: "nearest",
+    behavior: prefersReducedMotion ? "auto" : "smooth",
+  });
+});

@@ -3993,3 +3993,329 @@ a {
     animation: none;
   }
 }
+
+.site-form,
+.admin-member-row,
+.admin-inline-form,
+.admin-form-grid,
+.admin-record form {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.contact-layout .site-form,
+.rsvp-layout .site-form,
+.admin-auth-card {
+  width: min(100%, 480px);
+}
+
+.contact-layout .site-form,
+.rsvp-layout .site-form {
+  justify-self: end;
+}
+
+.rsvp-layout .site-form {
+  justify-self: center;
+}
+
+.admin-auth-card {
+  box-sizing: border-box;
+}
+
+.site-form :is(input:not([type="hidden"]), select, textarea),
+.admin-member-row input,
+.admin-inline-form input,
+.admin-inline-form select,
+.admin-form-grid input,
+.admin-form-grid select,
+.admin-form-grid textarea,
+.admin-record form select {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 12px 14px;
+  border: 1px solid rgba(14, 91, 63, 0.34);
+  border-radius: 12px;
+  background: var(--white);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+  box-sizing: border-box;
+}
+
+.site-form label,
+.admin-member-row label,
+.admin-inline-form label,
+.admin-form-grid label,
+.admin-record form label {
+  min-width: 0;
+  align-content: start;
+  line-height: 1.4;
+}
+
+.site-form :is(input, select, textarea):focus-visible,
+.admin-member-row input:focus-visible,
+.admin-inline-form :is(input, select):focus-visible,
+.admin-form-grid :is(input, select, textarea):focus-visible,
+.admin-record form select:focus-visible {
+  border-color: #d9a441;
+  outline: 3px solid #d9a441;
+  outline-offset: 2px;
+}
+
+.site-form button[type="submit"],
+.admin-member-row button[type="submit"],
+.admin-inline-form button[type="submit"],
+.admin-form-grid button[type="submit"],
+.admin-record form button[type="submit"] {
+  min-height: 52px;
+  justify-self: stretch;
+}
+
+.site-form button[type="submit"]:disabled,
+.admin-member-row button[type="submit"]:disabled,
+.admin-inline-form button[type="submit"]:disabled,
+.admin-form-grid button[type="submit"]:disabled,
+.admin-record form button[type="submit"]:disabled {
+  cursor: wait;
+  opacity: 0.68;
+}
+
+.site-form[aria-busy="true"],
+.admin-member-row[aria-busy="true"],
+.admin-inline-form[aria-busy="true"],
+.admin-form-grid[aria-busy="true"],
+.admin-record form[aria-busy="true"] {
+  cursor: progress;
+}
+
+.admin-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.admin-table {
+  min-width: 560px;
+}
+
+.form-status.is-error {
+  border: 1px solid rgba(163, 64, 97, 0.4);
+  border-radius: 12px;
+  background: rgba(163, 64, 97, 0.1);
+  color: #842944;
+}
+
+.form-status.is-success {
+  border: 1px solid rgba(14, 91, 63, 0.28);
+  border-radius: 12px;
+  background: rgba(14, 91, 63, 0.09);
+  color: #0e5b3f;
+}
+
+.flash-list {
+  scroll-margin-top: 20px;
+}
+
+.flash {
+  border-radius: 12px;
+  scroll-margin-top: 20px;
+}
+
+.form-is-active .chatbot-launcher,
+.form-submit-visible .chatbot-launcher {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.install-banner {
+  position: fixed;
+  z-index: 1100;
+  right: 20px;
+  bottom: 92px;
+  width: min(440px, calc(100vw - 40px));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid rgba(217, 164, 65, 0.8);
+  border-radius: 18px;
+  background: #d9a441;
+  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.28);
+  color: #06231b;
+}
+
+.install-banner[hidden] {
+  display: none;
+}
+
+.install-banner-copy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.install-banner-copy strong {
+  font-family: Georgia, serif;
+  font-size: 16px;
+}
+
+.install-banner-copy span {
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.install-banner-action,
+.install-banner-dismiss {
+  min-height: 44px;
+  border: 1px solid rgba(6, 35, 27, 0.35);
+  border-radius: 999px;
+  background: #06231b;
+  color: #f5efe0;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.install-banner-action {
+  padding: 0 15px;
+  white-space: nowrap;
+}
+
+.install-banner-dismiss {
+  width: 44px;
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+}
+
+.install-banner :focus-visible {
+  outline: 3px solid #06231b;
+  outline-offset: 3px;
+}
+
+@media (max-width: 640px) {
+  .admin-inline-form,
+  .admin-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-form-grid .form-wide {
+    grid-column: auto;
+  }
+
+  .admin-member-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-member-row button,
+  .admin-inline-form button,
+  .admin-form-grid button {
+    width: 100%;
+  }
+
+  .admin-record {
+    min-width: 0;
+    flex-direction: column;
+  }
+
+  .admin-record > div {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .admin-record form {
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+  }
+
+  .admin-record form button,
+  .site-form button[type="submit"] {
+    width: 100%;
+  }
+
+  .admin-panel {
+    min-width: 0;
+    padding: 20px;
+  }
+
+  .admin-header {
+    align-items: flex-start;
+    flex-direction: column;
+    padding-inline: 16px;
+  }
+
+  .admin-header nav {
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .install-banner {
+    right: 12px;
+    bottom: calc(84px + env(safe-area-inset-bottom));
+    left: 12px;
+    width: auto;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .install-banner-dismiss {
+    position: absolute;
+    top: -12px;
+    right: -8px;
+    width: 36px;
+    min-height: 36px;
+    border-radius: 50%;
+  }
+}
+
+@media (max-width: 380px) {
+  .admin-panel {
+    padding: 16px;
+  }
+
+  .install-banner {
+    grid-template-columns: minmax(0, 1fr);
+    padding-right: 42px;
+  }
+
+  .install-banner-action {
+    width: 100%;
+  }
+}
+
+.chatbot-install-actions {
+  display: grid;
+  gap: 8px;
+  align-self: flex-start;
+  max-width: 100%;
+  margin-left: 33px;
+}
+
+.chatbot-install-action {
+  min-height: 44px;
+  padding: 9px 14px;
+  border: 1px solid rgba(14, 91, 63, 0.34);
+  border-radius: 999px;
+  background: #06231b;
+  color: #f5efe0;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.chatbot-install-action:hover {
+  border-color: #d9a441;
+}
+
+.chatbot-install-action:focus-visible {
+  outline: 3px solid #d9a441;
+  outline-offset: 3px;
+}
