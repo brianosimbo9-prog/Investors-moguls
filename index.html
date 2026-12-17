@@ -78,8 +78,8 @@
             <p class="growth-label">Planted in January 2025</p>
             <div class="hero-card-bottom">
               <div>
-                <strong>December</strong>
-                <span>Annual meeting</span>
+                <strong>INVESTORS</strong>
+                <span>Savings &amp; investment group</span>
               </div>
               <span class="arrow">↗</span>
             </div>
@@ -89,7 +89,7 @@
 
       <section class="home-stats container" aria-label="Group at a glance">
         <article class="home-stat-card">
-          <strong class="home-stat-number" data-stat-count="members" aria-label="12">12</strong>
+          <strong class="home-stat-number" data-stat-count="members" aria-label="0">0</strong>
           <span>Members growing together</span>
         </article>
         <article class="home-stat-card">
@@ -189,32 +189,32 @@
           <div class="meeting-card" aria-label="Annual meeting details">
             <div class="meeting-card-header">
               <span>Annual meeting</span>
-              <strong id="meeting-year">2026</strong>
+              <strong id="meeting-year">Not scheduled</strong>
             </div>
             <div class="meeting-details">
               <div class="meeting-detail">
                 <span>Host</span>
-                <strong id="meeting-host">Ummi Kweya</strong>
-                <small id="meeting-host-role">Group Secretary</small>
+                <strong id="meeting-host">Not announced</strong>
+                <small id="meeting-host-role">Not announced</small>
               </div>
               <div class="meeting-detail">
                 <span>Group</span>
-                <strong id="meeting-group-name">The Moguls</strong>
-                <small id="meeting-group-description">The upcoming junior school deputies and senior teachers</small>
+                <strong id="meeting-group-name">Not announced</strong>
+                <small id="meeting-group-description">No meeting details available yet.</small>
               </div>
               <div class="meeting-detail">
                 <span>Location</span>
-                <strong id="meeting-location">Nambale, Busia County</strong>
+                <strong id="meeting-location">Not announced</strong>
               </div>
               <div class="meeting-detail">
                 <span>Date and time</span>
-                <strong id="meeting-date">December 19, 2026</strong>
+                <strong id="meeting-date">Not scheduled</strong>
               </div>
             </div>
             <div class="meeting-history">
               <h3>Meeting locations by <em>year.</em></h3>
               <ul id="meeting-history">
-                <li>2026 · Nambale, Busia County</li>
+                <li>No meetings recorded yet.</li>
               </ul>
             </div>
           </div>
@@ -228,11 +228,7 @@
             <h2>Group <em>announcements.</em></h2>
           </div>
           <div class="announcement-grid" id="announcements-list" aria-live="polite">
-            <article class="announcement-card">
-              <h3>Annual meeting date</h3>
-              <p>The annual meeting will take place on December 19, 2026 in Nambale, Busia County.</p>
-              <time datetime="2026-12-19">Meeting date: December 19, 2026</time>
-            </article>
+            <p class="empty-state">Loading announcements…</p>
           </div>
         </div>
       </section>
@@ -252,15 +248,15 @@
             </section>
           </div>
           <form class="site-form rsvp-form" id="rsvp-form">
-            <input type="hidden" name="year" id="rsvp-year" value="2026" />
+            <input type="hidden" name="year" id="rsvp-year" value="" disabled />
             <label>Your name
-              <input name="name" autocomplete="name" maxlength="100" required />
+              <input name="name" autocomplete="name" maxlength="100" required disabled />
             </label>
             <label>Phone or email
-              <input name="contact" autocomplete="on" maxlength="254" required />
+              <input name="contact" autocomplete="on" maxlength="254" required disabled />
             </label>
             <label>Will you attend?
-              <select name="attendance" required>
+              <select name="attendance" required disabled>
                 <option value="">Select an answer</option>
                 <option>Yes</option>
                 <option>No</option>
@@ -268,10 +264,10 @@
               </select>
             </label>
             <label>Note (optional)
-              <textarea name="note" rows="2" maxlength="500"></textarea>
+              <textarea name="note" rows="2" maxlength="500" disabled></textarea>
             </label>
-            <button class="button button-primary" type="submit">Send RSVP</button>
-            <p class="form-status" id="rsvp-status" role="status" aria-live="polite"></p>
+            <button class="button button-primary" type="submit" disabled>Send RSVP</button>
+            <p class="form-status" id="rsvp-status" role="status" aria-live="polite">RSVPs will open when a meeting is scheduled.</p>
           </form>
         </div>
       </section>

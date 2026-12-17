@@ -271,6 +271,7 @@ class InvestorsAppTests(unittest.TestCase):
         )
 
     def test_chat_returns_a_member_contribution_from_first_name_without_openai(self):
+        self.add_member("Jaffar Wesonga")
         self.create_admin()
         member_id = self.client.get("/api/public-data").get_json()["members"][0]["id"]
         self.client.post(
@@ -295,6 +296,7 @@ class InvestorsAppTests(unittest.TestCase):
         self.assertIn("November 2026", reply)
 
     def test_chat_answers_meeting_question_without_openai(self):
+        self.add_meeting()
         response = self.client.post(
             "/api/chat",
             json={"messages": [{"role": "user", "content": "When is the meeting?"}]},
@@ -304,9 +306,9 @@ class InvestorsAppTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         reply = response.get_json()["reply"]
         self.assertIn("19 December 2026", reply)
-        self.assertIn("Nambale, Busia County", reply)
-        self.assertIn("Ummi Kweya", reply)
-        self.assertIn("The Moguls", reply)
+        self.assertIn("Test Location", reply)
+        self.assertIn("Test Host", reply)
+        self.assertIn("Test Group", reply)
 
     def test_chat_explains_every_public_page_without_openai(self):
         response = self.client.post(
@@ -400,6 +402,39 @@ class InvestorsAppTests(unittest.TestCase):
     def csrf_token(self):
         return self.client.get("/api/csrf").get_json()["csrfToken"]
 
+    def add_member(self, name="Test Member", savings=0):
+        initials = "".join(part[0] for part in name.split()[:2]).upper()
+        with app.app_context():
+            cursor = get_db().execute(
+                """
+                INSERT INTO members (name, initials, savings, accent_color)
+                VALUES (?, ?, ?, ?)
+                """,
+                (name, initials, savings, "#277a70"),
+            )
+            get_db().commit()
+            return cursor.lastrowid
+
+    def add_meeting(self, year=2026):
+        with app.app_context():
+            get_db().execute(
+                """
+                INSERT INTO meetings
+                    (year, host, host_role, group_name, group_description, location, meeting_date)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    year,
+                    "Test Host",
+                    "Secretary",
+                    "Test Group",
+                    "Test meeting",
+                    "Test Location",
+                    f"{year}-12-19",
+                ),
+            )
+            get_db().commit()
+
     def create_admin(self):
         token = self.csrf_token()
         response = self.client.post(
@@ -426,17 +461,28 @@ class InvestorsAppTests(unittest.TestCase):
     def test_public_dashboard_uses_live_contribution_records(self):
         data = self.client.get("/api/public-data").get_json()
 
-        self.assertEqual(len(data["members"]), 12)
+        self.assertEqual(data["members"], [])
         self.assertEqual(data["summary"]["monthlyGroupTotal"], 0)
         self.assertEqual(data["summary"]["totalContributions"], 0)
         self.assertIsNone(data["summary"]["throughMonth"])
-        self.assertEqual(data["meeting"]["location"], "Nambale, Busia County")
-        self.assertEqual(data["meeting"]["meeting_date"], "2026-12-19")
-        self.assertEqual(data["announcements"][0]["title"], "Annual meeting date")
+        self.assertEqual(data["summary"]["monthlyContribution"], 5000)
+        self.assertIsNone(data["meeting"])
+        self.assertEqual(data["meetings"], [])
+        self.assertEqual(data["announcements"], [])
+        self.assertEqual(data["summary"]["months"], [])
+        self.assertEqual(
+            self.client.get("/api/public-summary").get_json()["groupTarget"], 0
+        )
         self.assertEqual(
             data["adminWhatsAppUrl"],
             "https://wa.me/254741461244?text=Hello%2C%20I%20would%20like%20to%20chat%20with%20an%20INVESTORS%20administrator.",
         )
+        homepage_response = self.client.get("/")
+        homepage = homepage_response.get_data(as_text=True)
+        homepage_response.close()
+        self.assertNotIn("Ummi Kweya", homepage)
+        self.assertNotIn("December 19, 2026", homepage)
+        self.assertNotIn("Annual meeting date", homepage)
 
     def test_homepage_does_not_wait_for_database_initialization(self):
         with patch("app._database_initialized", False):
@@ -509,10 +555,11 @@ class InvestorsAppTests(unittest.TestCase):
         self.assertEqual(summary_response.status_code, 200)
         self.assertEqual(summary_response.headers.get("Cache-Control"), "no-store, max-age=0")
         self.assertEqual(summary_response.get_json()["groupTotalContributed"], 0)
-        self.assertEqual(summary_response.get_json()["groupTarget"], 60_000)
+        self.assertEqual(summary_response.get_json()["groupTarget"], 0)
         summary_response.close()
 
     def test_public_data_exposes_only_yes_rsvp_names_for_latest_meeting(self):
+        self.add_meeting()
         token = self.csrf_token()
         rsvps = (
             ("Public Attendee", "yes@example.com", "Yes", "Private note"),
@@ -544,6 +591,7 @@ class InvestorsAppTests(unittest.TestCase):
 
     def test_admin_can_update_contributions_and_meeting_details(self):
         self.assertEqual(self.client.get("/admin/dashboard").status_code, 302)
+        self.add_member("Jaffar Wesonga")
         self.create_admin()
         token = self.csrf_token()
         member_id = self.client.get("/api/public-data").get_json()["members"][0]["id"]
@@ -607,6 +655,7 @@ class InvestorsAppTests(unittest.TestCase):
         self.assertEqual(updated["meeting"]["year"], 2027)
 
     def test_admin_contribution_updates_are_immediately_public_and_audited(self):
+        self.add_member("Test Member")
         self.create_admin()
         member_id = self.client.get("/api/public-data").get_json()["members"][0]["id"]
         baseline = self.client.get("/api/public-summary").get_json()[
@@ -685,6 +734,7 @@ class InvestorsAppTests(unittest.TestCase):
         self.assertEqual(response.status_code, 404)
 
     def test_contact_and_rsvp_are_saved_and_admin_protected(self):
+        self.add_meeting()
         token = self.csrf_token()
         contact_response = self.client.post(
             "/api/contact",

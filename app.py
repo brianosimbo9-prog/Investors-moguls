@@ -40,20 +40,6 @@ IS_VERCEL = os.environ.get("VERCEL") == "1"
 DATABASE_URL = os.environ.get("DATABASE_URL")
 PUBLIC_DATABASE_TIMEOUT_SECONDS = 3.5
 DATABASE_IPV4_CACHE_SECONDS = 60
-SEEDED_MEMBERS = [
-    ("Jaffar Wesonga", "JW", 1700, "#8b4c39"),
-    ("Erick Ouma", "EO", 400, "#277a70"),
-    ("Brian Osimbo", "BO", 0, "#5e4d9c"),
-    ("Omar Murunga", "OM", 0, "#93631b"),
-    ("Diana Beatrice", "DB", 1300, "#325f99"),
-    ("Stephen Oduor", "SO", 700, "#a34061"),
-    ("Esther Bochaberi", "EB", None, "#4a7c3d"),
-    ("Razia Ibrahim", "RI", 400, "#ad512e"),
-    ("Janet Wangatia", "JW", 0, "#526172"),
-    ("Antony Ogutu", "AO", 400, "#756033"),
-    ("Zainab Mukulo", "ZM", 700, "#286f80"),
-    ("Ummi Kweya", "UK", 800, "#783f78"),
-]
 
 if not IS_VERCEL:
     INSTANCE_DIR.mkdir(exist_ok=True)
@@ -289,42 +275,10 @@ def init_database(*, timeout_seconds: float | None = None) -> None:
         for statement in schema:
             db.execute(statement)
 
-        db.executemany(
-            """
-            INSERT INTO members (name, initials, savings, accent_color)
-            VALUES (?, ?, ?, ?)
-            ON CONFLICT DO NOTHING
-            """,
-            SEEDED_MEMBERS,
-        )
-
         db.execute(
             """
             INSERT INTO settings (key, value) VALUES ('monthly_contribution', '5000')
             ON CONFLICT DO NOTHING
-            """
-        )
-        db.execute(
-            """
-            INSERT INTO meetings
-                (year, host, host_role, group_name, group_description, location, meeting_date)
-            VALUES (2026, 'Ummi Kweya', 'Group Secretary', 'The Moguls',
-                    'The upcoming junior school deputies and senior teachers',
-                    'Nambale, Busia County', '2026-12-19')
-            ON CONFLICT DO NOTHING
-            """
-        )
-        db.execute(
-            "UPDATE meetings SET meeting_date = '2026-12-19' WHERE year = 2026 AND meeting_date = ''"
-        )
-        db.execute(
-            """
-            INSERT INTO announcements (title, body)
-            SELECT 'Annual meeting date',
-                   'The annual meeting will take place on 19 December 2026 in Nambale, Busia County.'
-            WHERE NOT EXISTS (
-                SELECT 1 FROM announcements WHERE title = 'Annual meeting date'
-            )
             """
         )
         db.commit()

@@ -279,6 +279,17 @@ if (memberDialog) {
 
 function renderMembers(members) {
   if (!memberGrid) return;
+  const status = document.querySelector("#member-search-status");
+  if (members.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "empty-state";
+    empty.textContent = "No members yet.";
+    memberGrid.replaceChildren(empty);
+    memberGrid.setAttribute("aria-busy", "false");
+    if (status) status.textContent = empty.textContent;
+    return;
+  }
+
   const fragment = document.createDocumentFragment();
   members.forEach((member) => {
     const button = document.createElement("button");
@@ -308,6 +319,7 @@ function filterMembers() {
   if (!memberGrid) return;
   const query = memberSearch?.value.trim().toLocaleLowerCase() ?? "";
   const members = [...memberGrid.querySelectorAll(".member-item")];
+  if (memberGrid.getAttribute("aria-busy") === "true") return;
   let visibleCount = 0;
   members.forEach((member) => {
     const matches = member.textContent.toLocaleLowerCase().includes(query);
@@ -317,7 +329,9 @@ function filterMembers() {
   const status = document.querySelector("#member-search-status");
   if (status) {
     status.textContent =
-      visibleCount === 0
+      members.length === 0
+        ? "No members yet."
+        : visibleCount === 0
         ? `No members match “${memberSearch.value.trim()}”.`
         : query
           ? `Showing ${visibleCount} of ${members.length} members.`
@@ -426,7 +440,27 @@ function renderAnnouncements(announcements, meeting) {
 }
 
 function renderMeeting(meeting) {
-  if (!meeting) return;
+  const rsvpForm = document.querySelector("#rsvp-form");
+  if (!meeting) {
+    setText("#meeting-year", "Not scheduled");
+    setText("#meeting-host", "Not announced");
+    setText("#meeting-host-role", "Not announced");
+    setText("#meeting-group-name", "Not announced");
+    setText("#meeting-group-description", "No meeting details available yet.");
+    setText("#meeting-location", "Not announced");
+    setText("#meeting-date", "Not scheduled");
+    const rsvpYear = document.querySelector("#rsvp-year");
+    if (rsvpYear) rsvpYear.value = "";
+    rsvpForm?.querySelectorAll("input, select, textarea, button").forEach((control) => {
+      control.disabled = true;
+    });
+    const rsvpStatus = document.querySelector("#rsvp-status");
+    if (rsvpStatus) {
+      rsvpStatus.textContent = "RSVPs will open when a meeting is scheduled.";
+    }
+    return;
+  }
+
   setText("#meeting-year", meeting.year);
   setText("#meeting-host", meeting.host);
   setText("#meeting-host-role", meeting.host_role);
@@ -439,6 +473,13 @@ function renderMeeting(meeting) {
   setText("#meeting-date", meetingDate);
   const rsvpYear = document.querySelector("#rsvp-year");
   if (rsvpYear) rsvpYear.value = meeting.year;
+  rsvpForm?.querySelectorAll("input, select, textarea, button").forEach((control) => {
+    control.disabled = false;
+  });
+  const rsvpStatus = document.querySelector("#rsvp-status");
+  if (rsvpStatus?.textContent === "RSVPs will open when a meeting is scheduled.") {
+    rsvpStatus.textContent = "";
+  }
 }
 
 function renderMeetingHistory(meetings) {
@@ -450,6 +491,11 @@ function renderMeetingHistory(meetings) {
     item.textContent = `${meeting.year} · ${meeting.location}`;
     fragment.append(item);
   });
+  if (meetings.length === 0) {
+    const empty = document.createElement("li");
+    empty.textContent = "No meetings recorded yet.";
+    fragment.append(empty);
+  }
   history.replaceChildren(fragment);
 }
 
@@ -480,6 +526,12 @@ function renderHomeMembers(members) {
     fragment.append(card);
   });
 
+  if (members.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "empty-state";
+    empty.textContent = "No members yet.";
+    fragment.append(empty);
+  }
   grid.replaceChildren(fragment);
   grid.setAttribute("aria-busy", "false");
   const loadingMessage = document.querySelector("#home-members-loading");
