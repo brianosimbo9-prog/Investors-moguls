@@ -414,6 +414,7 @@ def _build_public_data(
     members,
     monthly_rows,
     total_contributed,
+    total_individual_contributions,
     expected_monthly,
     meetings,
     announcements,
@@ -428,8 +429,11 @@ def _build_public_data(
                 "name": row["name"],
                 "initials": row["initials"],
                 "savings": row["savings"],
+                "individualContribution": row["savings"] or 0,
                 "accentColor": row["accent_color"],
                 "contributed": row["contributed"],
+                "tableBankingTotal": row["contributed"],
+                "grandTotal": row["contributed"] + (row["savings"] or 0),
             }
             for row in members
         ],
@@ -437,6 +441,11 @@ def _build_public_data(
             "monthlyContribution": expected_monthly,
             "monthlyGroupTotal": latest_total,
             "totalContributions": total_contributed,
+            "totalTableBanking": total_contributed,
+            "totalIndividualContributions": total_individual_contributions,
+            "combinedGroupTotal": (
+                total_contributed + total_individual_contributions
+            ),
             "throughMonth": latest_month,
             "months": [{"month": row["month"], "total": row["total"]} for row in monthly_rows],
         },
@@ -484,6 +493,9 @@ def get_public_data() -> dict:
     total_contributed = db.execute(
         "SELECT COALESCE(SUM(amount), 0) AS total FROM contributions"
     ).fetchone()["total"]
+    total_individual_contributions = db.execute(
+        "SELECT COALESCE(SUM(savings), 0) AS total FROM members"
+    ).fetchone()["total"]
     expected_monthly = int(
         db.execute(
             "SELECT value FROM settings WHERE key = 'monthly_contribution'"
@@ -515,6 +527,7 @@ def get_public_data() -> dict:
         members,
         monthly_rows,
         total_contributed,
+        total_individual_contributions,
         expected_monthly,
         meetings,
         announcements,
@@ -559,6 +572,9 @@ def get_public_summary() -> dict:
     total_contributed = db.execute(
         "SELECT COALESCE(SUM(amount), 0) AS total FROM contributions"
     ).fetchone()["total"]
+    total_individual_contributions = db.execute(
+        "SELECT COALESCE(SUM(savings), 0) AS total FROM members"
+    ).fetchone()["total"]
     latest_update = db.execute(
         "SELECT MAX(created_at) AS updated_at FROM contribution_audit"
     ).fetchone()["updated_at"]
@@ -569,6 +585,11 @@ def get_public_summary() -> dict:
         "monthlyContributionPerMember": monthly_target_per_member,
         "monthlyGroupTotal": monthly_rows[-1]["total"] if monthly_rows else 0,
         "totalContributions": total_contributed,
+        "totalTableBanking": total_contributed,
+        "totalIndividualContributions": total_individual_contributions,
+        "combinedGroupTotal": (
+            total_contributed + total_individual_contributions
+        ),
         "throughMonth": monthly_rows[-1]["month"] if monthly_rows else None,
         "months": [
             {"month": row["month"], "total": row["total"]}
@@ -580,8 +601,11 @@ def get_public_summary() -> dict:
                 "name": row["name"],
                 "initials": row["initials"],
                 "savings": row["savings"],
+                "individualContribution": row["savings"] or 0,
                 "accentColor": row["accent_color"],
                 "contributed": row["contributed"],
+                "tableBankingTotal": row["contributed"],
+                "grandTotal": row["contributed"] + (row["savings"] or 0),
             }
             for row in members
         ],

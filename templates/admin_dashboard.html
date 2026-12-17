@@ -9,7 +9,9 @@
 
 <section class="admin-stats" aria-label="Group totals">
   <article><span>Members</span><strong>{{ members|length }}</strong></article>
-  <article><span>Total contributions</span><strong>Sh. {{ "{:,}".format(public_data.summary.totalContributions) }}</strong></article>
+  <article><span>Total table banking</span><strong>Sh. {{ "{:,}".format(public_data.summary.totalTableBanking) }}</strong></article>
+  <article><span>Total individual contributions</span><strong>Sh. {{ "{:,}".format(public_data.summary.totalIndividualContributions) }}</strong></article>
+  <article><span>Combined group total</span><strong>Sh. {{ "{:,}".format(public_data.summary.combinedGroupTotal) }}</strong></article>
   <article><span>Contact messages</span><strong>{{ messages|length }}</strong></article>
   <article><span>Meeting RSVPs</span><strong>{{ rsvps|length }}</strong></article>
 </section>

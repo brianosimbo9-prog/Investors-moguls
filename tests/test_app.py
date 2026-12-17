@@ -464,6 +464,9 @@ class InvestorsAppTests(unittest.TestCase):
         self.assertEqual(data["members"], [])
         self.assertEqual(data["summary"]["monthlyGroupTotal"], 0)
         self.assertEqual(data["summary"]["totalContributions"], 0)
+        self.assertEqual(data["summary"]["totalTableBanking"], 0)
+        self.assertEqual(data["summary"]["totalIndividualContributions"], 0)
+        self.assertEqual(data["summary"]["combinedGroupTotal"], 0)
         self.assertIsNone(data["summary"]["throughMonth"])
         self.assertEqual(data["summary"]["monthlyContribution"], 5000)
         self.assertIsNone(data["meeting"])
@@ -556,7 +559,68 @@ class InvestorsAppTests(unittest.TestCase):
         self.assertEqual(summary_response.headers.get("Cache-Control"), "no-store, max-age=0")
         self.assertEqual(summary_response.get_json()["groupTotalContributed"], 0)
         self.assertEqual(summary_response.get_json()["groupTarget"], 0)
+        self.assertEqual(summary_response.get_json()["totalTableBanking"], 0)
+        self.assertEqual(summary_response.get_json()["totalIndividualContributions"], 0)
+        self.assertEqual(summary_response.get_json()["combinedGroupTotal"], 0)
         summary_response.close()
+
+    def test_public_financial_totals_keep_the_two_pots_separate(self):
+        first_member_id = self.add_member("Member Alpha", savings=400)
+        second_member_id = self.add_member("Member Beta", savings=1300)
+        self.create_admin()
+
+        def record(member_id, month, amount):
+            return self.client.post(
+                "/admin/contributions",
+                data={
+                    "csrf_token": self.csrf_token(),
+                    "member_id": member_id,
+                    "month": month,
+                    "amount": str(amount),
+                },
+                follow_redirects=True,
+            )
+
+        self.assertEqual(record(first_member_id, "2026-01", 5000).status_code, 200)
+        self.assertEqual(record(second_member_id, "2026-01", 10000).status_code, 200)
+        initial = self.client.get("/api/public-summary").get_json()
+        self.assertEqual(initial["totalTableBanking"], 15000)
+        self.assertEqual(initial["totalIndividualContributions"], 1700)
+        self.assertEqual(initial["combinedGroupTotal"], 16700)
+        first_member = next(
+            member for member in initial["members"] if member["id"] == first_member_id
+        )
+        self.assertEqual(first_member["tableBankingTotal"], 5000)
+        self.assertEqual(first_member["individualContribution"], 400)
+        self.assertEqual(first_member["grandTotal"], 5400)
+        self.assertEqual(first_member["savings"], 400)
+
+        self.assertEqual(record(first_member_id, "2026-12", 5000).status_code, 200)
+        updated = self.client.get("/api/public-summary").get_json()
+        self.assertEqual(updated["totalTableBanking"], 20000)
+        self.assertEqual(updated["totalIndividualContributions"], 1700)
+        self.assertEqual(updated["combinedGroupTotal"], 21700)
+        updated_first_member = next(
+            member
+            for member in updated["members"]
+            if member["id"] == first_member_id
+        )
+        self.assertEqual(updated_first_member["individualContribution"], 400)
+        self.assertEqual(updated_first_member["grandTotal"], 10400)
+        full_data = self.client.get("/api/public-data").get_json()
+        self.assertEqual(full_data["summary"]["totalTableBanking"], 20000)
+        self.assertEqual(full_data["summary"]["combinedGroupTotal"], 21700)
+
+        admin_dashboard = self.client.get("/admin/dashboard").get_data(as_text=True)
+        for expected in (
+            "Total table banking",
+            "Total individual contributions",
+            "Combined group total",
+            "Sh. 20,000",
+            "Sh. 1,700",
+            "Sh. 21,700",
+        ):
+            self.assertIn(expected, admin_dashboard)
 
     def test_public_data_exposes_only_yes_rsvp_names_for_latest_meeting(self):
         self.add_meeting()
