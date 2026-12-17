@@ -1,11 +1,15 @@
+import json
 import os
 import tempfile
-import time
 import unittest
-from concurrent.futures import Future
 from unittest.mock import patch
 
-from app import DatabaseConnection, app, get_cached_public_data, init_database
+from app import (
+    DatabaseConnection,
+    app,
+    get_db,
+    init_database,
+)
 
 
 class RecordingConnection:
@@ -104,6 +108,17 @@ class InvestorsAppTests(unittest.TestCase):
         )
 
     def test_chat_returns_a_member_contribution_from_first_name_without_openai(self):
+        self.create_admin()
+        member_id = self.client.get("/api/public-data").get_json()["members"][0]["id"]
+        self.client.post(
+            "/admin/contributions",
+            data={
+                "csrf_token": self.csrf_token(),
+                "member_id": member_id,
+                "month": "2026-11",
+                "amount": "115000",
+            },
+        )
         response = self.client.post(
             "/api/chat",
             json={"messages": [{"role": "user", "content": "jaffar"}]},
@@ -115,7 +130,6 @@ class InvestorsAppTests(unittest.TestCase):
         self.assertIn("Jaffar Wesonga", reply)
         self.assertIn("Sh. 115,000", reply)
         self.assertIn("November 2026", reply)
-        self.assertIn("Sh. 5,000", reply)
 
     def test_chat_answers_meeting_question_without_openai(self):
         response = self.client.post(
@@ -246,13 +260,13 @@ class InvestorsAppTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 302)
 
-    def test_public_dashboard_uses_seeded_contribution_records(self):
+    def test_public_dashboard_uses_live_contribution_records(self):
         data = self.client.get("/api/public-data").get_json()
 
         self.assertEqual(len(data["members"]), 12)
-        self.assertEqual(data["summary"]["monthlyGroupTotal"], 60_000)
-        self.assertEqual(data["summary"]["totalContributions"], 1_380_000)
-        self.assertEqual(data["summary"]["throughMonth"], "2026-11")
+        self.assertEqual(data["summary"]["monthlyGroupTotal"], 0)
+        self.assertEqual(data["summary"]["totalContributions"], 0)
+        self.assertIsNone(data["summary"]["throughMonth"])
         self.assertEqual(data["meeting"]["location"], "Nambale, Busia County")
         self.assertEqual(data["meeting"]["meeting_date"], "2026-12-19")
         self.assertEqual(data["announcements"][0]["title"], "Annual meeting date")
@@ -292,7 +306,7 @@ class InvestorsAppTests(unittest.TestCase):
         self.assertEqual(service_worker.headers["Service-Worker-Allowed"], "/")
         worker_text = service_worker.get_data(as_text=True)
         self.assertIn(
-            'const CACHE_VERSION = "investors-moguls-v3"', worker_text
+            'const CACHE_VERSION = "investors-moguls-v4"', worker_text
         )
         self.assertIn('url.pathname.startsWith("/api/")', worker_text)
         self.assertIn('url.pathname.startsWith("/admin")', worker_text)
@@ -321,54 +335,49 @@ class InvestorsAppTests(unittest.TestCase):
             self.assertEqual(int.from_bytes(icon.data[20:24], "big"), size)
             icon.close()
 
-    def test_public_data_uses_fallback_when_database_refresh_fails(self):
-        failed_refresh = Future()
-        failed_refresh.set_exception(RuntimeError("Neon unavailable"))
-        with patch.dict(app.config, {"TESTING": False}):
-            with patch("app._public_data_cache", None):
-                with patch("app._public_data_refresh_future", None):
-                    with patch(
-                        "app._public_data_executor.submit",
-                        return_value=failed_refresh,
-                    ):
-                        response = self.client.get("/api/public-data")
+    def test_public_dashboard_and_apis_are_never_cached(self):
+        for path in ("/", "/members/", "/admin/login", "/api/public-data", "/api/public-summary"):
+            response = self.client.get(path)
+            self.assertEqual(response.headers.get("Cache-Control"), "no-store, max-age=0")
+            response.close()
 
-        self.assertEqual(response.status_code, 200)
-        data = response.get_json()
-        self.assertEqual(len(data["members"]), 12)
-        self.assertEqual(data["summary"]["totalContributions"], 1_380_000)
-        self.assertEqual(data["meeting"]["meeting_date"], "2026-12-19")
-        self.assertIn("csrfToken", data)
+    def test_public_summary_uses_current_database_totals_and_has_no_store_headers(self):
+        summary_response = self.client.get("/api/public-summary")
+        self.assertEqual(summary_response.status_code, 200)
+        self.assertEqual(summary_response.headers.get("Cache-Control"), "no-store, max-age=0")
+        self.assertEqual(summary_response.get_json()["groupTotalContributed"], 0)
+        self.assertEqual(summary_response.get_json()["groupTarget"], 60_000)
+        summary_response.close()
 
-    def test_public_data_times_out_to_fallback_while_refresh_is_pending(self):
-        pending_refresh = Future()
-        with patch.dict(app.config, {"TESTING": False}):
-            with patch("app._public_data_cache", None):
-                with patch("app._public_data_refresh_future", None):
-                    with patch(
-                        "app._public_data_executor.submit",
-                        return_value=pending_refresh,
-                    ):
-                        with patch(
-                            "app.PUBLIC_DATA_REQUEST_TIMEOUT_SECONDS", 0.01
-                        ):
-                            response = self.client.get("/api/public-data")
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(
-            response.get_json()["summary"]["monthlyGroupTotal"], 60_000
+    def test_public_data_exposes_only_yes_rsvp_names_for_latest_meeting(self):
+        token = self.csrf_token()
+        rsvps = (
+            ("Public Attendee", "yes@example.com", "Yes", "Private note"),
+            ("Not Attending", "no@example.com", "No", ""),
+            ("Undecided", "maybe@example.com", "Maybe", ""),
         )
+        for name, contact, attendance, note in rsvps:
+            response = self.client.post(
+                "/api/rsvp",
+                json={
+                    "year": 2026,
+                    "name": name,
+                    "contact": contact,
+                    "attendance": attendance,
+                    "note": note,
+                },
+                headers={"X-CSRF-Token": token},
+            )
+            self.assertEqual(response.status_code, 200)
 
-    def test_public_data_cache_serves_fresh_snapshot_without_database_refresh(self):
-        snapshot = {"summary": {"totalContributions": 1_380_000}}
-        with patch("app._public_data_cache", snapshot):
-            with patch("app._public_data_cache_updated_at", time.monotonic()):
-                with patch("app._public_data_executor.submit") as refresh:
-                    cached = get_cached_public_data()
+        public_payload = self.client.get("/api/public-data").get_json()
+        self.assertEqual(public_payload["rsvpAttendees"], ["Public Attendee"])
+        payload_text = json.dumps(public_payload)
+        self.assertNotIn("yes@example.com", payload_text)
+        self.assertNotIn("Private note", payload_text)
 
-        self.assertEqual(cached, snapshot)
-        self.assertIsNot(cached, snapshot)
-        refresh.assert_not_called()
+        summary_payload = self.client.get("/api/public-summary").get_json()
+        self.assertEqual(summary_payload["groupTotalContributed"], 0)
 
     def test_admin_can_update_contributions_and_meeting_details(self):
         self.assertEqual(self.client.get("/admin/dashboard").status_code, 302)
@@ -387,8 +396,8 @@ class InvestorsAppTests(unittest.TestCase):
         )
         self.assertEqual(contribution_response.status_code, 302)
         data = self.client.get("/api/public-data").get_json()
-        self.assertEqual(data["summary"]["monthlyGroupTotal"], 62_000)
-        self.assertEqual(data["summary"]["totalContributions"], 1_382_000)
+        self.assertEqual(data["summary"]["monthlyGroupTotal"], 7_000)
+        self.assertEqual(data["summary"]["totalContributions"], 7_000)
 
         token = self.csrf_token()
         member_response = self.client.post(
@@ -433,6 +442,84 @@ class InvestorsAppTests(unittest.TestCase):
         self.assertEqual(meeting_response.status_code, 302)
         updated = self.client.get("/api/public-data").get_json()
         self.assertEqual(updated["meeting"]["year"], 2027)
+
+    def test_admin_contribution_updates_are_immediately_public_and_audited(self):
+        self.create_admin()
+        member_id = self.client.get("/api/public-data").get_json()["members"][0]["id"]
+        baseline = self.client.get("/api/public-summary").get_json()[
+            "groupTotalContributed"
+        ]
+
+        def save_contribution(amount):
+            return self.client.post(
+                "/admin/contributions",
+                data={
+                    "csrf_token": self.csrf_token(),
+                    "member_id": member_id,
+                    "month": "2026-12",
+                    "amount": str(amount),
+                },
+                follow_redirects=True,
+            )
+
+        saved = save_contribution(1000)
+        self.assertEqual(saved.status_code, 200)
+        self.assertIn(b"recorded total is Sh. 1,000", saved.data)
+        first_summary = self.client.get("/api/public-summary").get_json()
+        first_member_total = next(
+            member["contributed"]
+            for member in first_summary["members"]
+            if member["id"] == member_id
+        )
+        self.assertEqual(first_member_total, 1000)
+        self.assertEqual(first_summary["groupTotalContributed"], baseline + 1000)
+
+        updated = save_contribution(1500)
+        self.assertEqual(updated.status_code, 200)
+        self.assertIn(b"recorded total is Sh. 1,500", updated.data)
+        second_summary = self.client.get("/api/public-summary").get_json()
+        second_member_total = next(
+            member["contributed"]
+            for member in second_summary["members"]
+            if member["id"] == member_id
+        )
+        self.assertEqual(second_member_total, 1500)
+        self.assertEqual(
+            second_summary["groupTotalContributed"] - first_summary["groupTotalContributed"],
+            500,
+        )
+
+        with app.app_context():
+            contribution_id = get_db().execute(
+                "SELECT id FROM contributions WHERE member_id = ? AND month = ?",
+                (member_id, "2026-12"),
+            ).fetchone()["id"]
+        deleted = self.client.post(
+            f"/admin/contributions/{contribution_id}/delete",
+            data={"csrf_token": self.csrf_token()},
+            follow_redirects=True,
+        )
+        self.assertEqual(deleted.status_code, 200)
+        final_summary = self.client.get("/api/public-summary").get_json()
+        self.assertEqual(final_summary["groupTotalContributed"], baseline)
+        final_member_total = next(
+            member["contributed"]
+            for member in final_summary["members"]
+            if member["id"] == member_id
+        )
+        self.assertEqual(final_member_total, 0)
+        audit_page = self.client.get("/admin/dashboard").get_data(as_text=True)
+        self.assertIn("Recent contribution changes", audit_page)
+        self.assertIn("siteadmin", audit_page)
+        self.assertIn("1,500", audit_page)
+
+    def test_admin_delete_missing_records_returns_not_found_without_success(self):
+        self.create_admin()
+        response = self.client.post(
+            "/admin/contributions/999999/delete",
+            data={"csrf_token": self.csrf_token()},
+        )
+        self.assertEqual(response.status_code, 404)
 
     def test_contact_and_rsvp_are_saved_and_admin_protected(self):
         token = self.csrf_token()

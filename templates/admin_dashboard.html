@@ -74,6 +74,48 @@
       </tbody>
     </table>
   </div>
+  <h3>Recorded contributions</h3>
+  <div class="admin-table-wrap">
+    <table class="admin-table">
+      <thead><tr><th>Member</th><th>Month</th><th>Amount</th><th>Action</th></tr></thead>
+      <tbody>
+      {% for item in contribution_records %}
+        <tr>
+          <td>{{ item.member_name }}</td>
+          <td>{{ item.month }}</td>
+          <td>Sh. {{ "{:,}".format(item.amount) }}</td>
+          <td>
+            <form action="{{ url_for('admin_delete_contribution', contribution_id=item.id) }}" method="post">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+              <button class="button button-plain" type="submit">Remove record</button>
+            </form>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="4">No contribution records yet.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <h3>Recent contribution changes</h3>
+  <div class="admin-table-wrap">
+    <table class="admin-table">
+      <thead><tr><th>Member</th><th>Previous</th><th>New</th><th>Admin</th><th>Changed</th></tr></thead>
+      <tbody>
+      {% for item in contribution_audit %}
+        <tr>
+          <td>{{ item.member_name }}</td>
+          <td>{% if item.old_amount is not none %}Sh. {{ "{:,}".format(item.old_amount) }}{% else %}New record{% endif %}</td>
+          <td>Sh. {{ "{:,}".format(item.new_amount or 0) }}</td>
+          <td>{{ item.admin_username }}</td>
+          <td>{{ item.created_at }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="5">No contribution changes recorded yet.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
 </section>
 
 <section class="admin-panel" id="meetings">

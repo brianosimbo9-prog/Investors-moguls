@@ -9,12 +9,7 @@ import secrets
 import sqlite3
 import threading
 import time
-from concurrent.futures import (
-    Future,
-    ThreadPoolExecutor,
-    TimeoutError as FutureTimeoutError,
-)
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from functools import wraps
 from pathlib import Path
 from urllib.parse import quote
@@ -41,14 +36,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 PROJECT_ROOT = Path(__file__).resolve().parent
 INSTANCE_DIR = PROJECT_ROOT / "instance"
 IS_VERCEL = os.environ.get("VERCEL") == "1"
-DATABASE_URL = (
-    os.environ.get("DATABASE_URL")
-    or os.environ.get("POSTGRES_URL")
-    or os.environ.get("NEON_DATABASE_URL")
-)
-PUBLIC_DATA_CACHE_SECONDS = 60
-PUBLIC_DATA_REQUEST_TIMEOUT_SECONDS = 3.5
-PUBLIC_DATA_RETRY_DELAY_SECONDS = 10
+DATABASE_URL = os.environ.get("DATABASE_URL")
 PUBLIC_DATABASE_TIMEOUT_SECONDS = 3.5
 SEEDED_MEMBERS = [
     ("Jaffar Wesonga", "JW", 1700, "#8b4c39"),
@@ -169,9 +157,9 @@ def _connect_database(
     return DatabaseConnection(connection, is_postgres=False)
 
 
-def get_db() -> DatabaseConnection:
+def get_db(*, timeout_seconds: float | None = None) -> DatabaseConnection:
     if "db" not in g:
-        g.db = _connect_database()
+        g.db = _connect_database(timeout_seconds=timeout_seconds)
     return g.db
 
 
@@ -212,6 +200,17 @@ def init_database(*, timeout_seconds: float | None = None) -> None:
                 month TEXT NOT NULL,
                 amount INTEGER NOT NULL CHECK (amount >= 0),
                 UNIQUE(member_id, month)
+            )
+            """,
+            f"""
+            CREATE TABLE IF NOT EXISTS contribution_audit (
+                id {id_definition},
+                admin_id INTEGER NOT NULL REFERENCES admins(id),
+                member_id INTEGER NOT NULL,
+                member_name TEXT NOT NULL,
+                old_amount INTEGER,
+                new_amount INTEGER,
+                created_at {timestamp_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
             )
             """,
             """
@@ -276,23 +275,6 @@ def init_database(*, timeout_seconds: float | None = None) -> None:
             SEEDED_MEMBERS,
         )
 
-        member_rows = db.execute("SELECT id FROM members").fetchall()
-        seeded_contributions = []
-        for member in member_rows:
-            for year in (2025, 2026):
-                last_month = 12 if year == 2025 else 11
-                for month_number in range(1, last_month + 1):
-                    month = f"{year}-{month_number:02d}"
-                    seeded_contributions.append((member["id"], month, 5000))
-        db.executemany(
-            """
-            INSERT INTO contributions (member_id, month, amount)
-            VALUES (?, ?, ?)
-            ON CONFLICT DO NOTHING
-            """,
-            seeded_contributions,
-        )
-
         db.execute(
             """
             INSERT INTO settings (key, value) VALUES ('monthly_contribution', '5000')
@@ -339,6 +321,19 @@ def protect_post_requests() -> None:
             abort(400, description="The form expired. Refresh the page and try again.")
 
 
+@app.after_request
+def prevent_dashboard_and_api_caching(response):
+    if (
+        request.path == "/"
+        or request.path == "/index.html"
+        or request.path.startswith(("/admin", "/members", "/api/"))
+    ):
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Expires"] = "0"
+    return response
+
+
 @app.context_processor
 def template_context() -> dict[str, str]:
     return {"csrf_token": session.get("csrf_token", "")}
@@ -372,14 +367,6 @@ def admin_setup_authorized() -> bool:
 
 _database_initialized = False
 _database_init_lock = threading.Lock()
-_public_data_cache: dict | None = None
-_public_data_cache_updated_at = 0.0
-_public_data_retry_after = 0.0
-_public_data_cache_lock = threading.Lock()
-_public_data_refresh_future: Future | None = None
-_public_data_executor = ThreadPoolExecutor(
-    max_workers=1, thread_name_prefix="public-data-refresh"
-)
 
 
 def _ensure_database_initialized(
@@ -413,7 +400,13 @@ def ensure_database_initialized() -> None:
 
 
 def _build_public_data(
-    members, monthly_rows, expected_monthly, meetings, announcements
+    members,
+    monthly_rows,
+    total_contributed,
+    expected_monthly,
+    meetings,
+    announcements,
+    rsvp_attendees,
 ) -> dict:
     latest_month = monthly_rows[-1]["month"] if monthly_rows else None
     latest_total = monthly_rows[-1]["total"] if monthly_rows else 0
@@ -432,13 +425,14 @@ def _build_public_data(
         "summary": {
             "monthlyContribution": expected_monthly,
             "monthlyGroupTotal": latest_total,
-            "totalContributions": sum(row["total"] for row in monthly_rows),
+            "totalContributions": total_contributed,
             "throughMonth": latest_month,
             "months": [{"month": row["month"], "total": row["total"]} for row in monthly_rows],
         },
         "meeting": dict(meetings[0]) if meetings else None,
         "meetings": [dict(row) for row in meetings],
         "announcements": [dict(row) for row in announcements],
+        "rsvpAttendees": [row["name"] for row in rsvp_attendees],
     }
 
 
@@ -456,7 +450,8 @@ def _add_public_response_fields(data: dict) -> dict:
 
 
 def get_public_data() -> dict:
-    db = get_db()
+    _ensure_database_initialized(timeout_seconds=PUBLIC_DATABASE_TIMEOUT_SECONDS)
+    db = get_db(timeout_seconds=PUBLIC_DATABASE_TIMEOUT_SECONDS)
     members = db.execute(
         """
         SELECT m.id, m.name, m.initials, m.savings, m.accent_color,
@@ -475,6 +470,9 @@ def get_public_data() -> dict:
         ORDER BY month
         """
     ).fetchall()
+    total_contributed = db.execute(
+        "SELECT COALESCE(SUM(amount), 0) AS total FROM contributions"
+    ).fetchone()["total"]
     expected_monthly = int(
         db.execute(
             "SELECT value FROM settings WHERE key = 'monthly_contribution'"
@@ -490,194 +488,99 @@ def get_public_data() -> dict:
         LIMIT 10
         """
     ).fetchall()
+    rsvp_attendees = db.execute(
+        """
+        SELECT DISTINCT name
+        FROM rsvps
+        WHERE attendance = 'Yes'
+          AND year = (SELECT MAX(year) FROM meetings)
+        ORDER BY name
+        """
+    ).fetchall()
+    contribution_audit_updated_at = db.execute(
+        "SELECT MAX(created_at) AS updated_at FROM contribution_audit"
+    ).fetchone()["updated_at"]
+    data = _build_public_data(
+        members,
+        monthly_rows,
+        total_contributed,
+        expected_monthly,
+        meetings,
+        announcements,
+        rsvp_attendees,
+    )
+    data["lastContributionUpdate"] = (
+        contribution_audit_updated_at.isoformat()
+        if hasattr(contribution_audit_updated_at, "isoformat")
+        else contribution_audit_updated_at
+    )
     return _add_public_response_fields(
-        _build_public_data(
-            members, monthly_rows, expected_monthly, meetings, announcements
-        )
+        data
     )
 
 
-def _execute_public_query(query: str):
-    db = _connect_database(timeout_seconds=PUBLIC_DATABASE_TIMEOUT_SECONDS)
-    try:
-        return db.execute(query).fetchall()
-    finally:
-        db.close()
-
-
-def _load_public_data_from_database() -> dict:
-    _ensure_database_initialized(
-        timeout_seconds=PUBLIC_DATABASE_TIMEOUT_SECONDS
-    )
-    queries = {
-        "members": """
-            SELECT m.id, m.name, m.initials, m.savings, m.accent_color,
-                   COALESCE(SUM(c.amount), 0) AS contributed
-            FROM members AS m
-            LEFT JOIN contributions AS c ON c.member_id = m.id
-            GROUP BY m.id
-            ORDER BY m.id
-        """,
-        "months": """
-            SELECT month, SUM(amount) AS total
-            FROM contributions
-            GROUP BY month
-            ORDER BY month
-        """,
-        "monthly_contribution": (
+def get_public_summary() -> dict:
+    _ensure_database_initialized(timeout_seconds=PUBLIC_DATABASE_TIMEOUT_SECONDS)
+    db = get_db(timeout_seconds=PUBLIC_DATABASE_TIMEOUT_SECONDS)
+    members = db.execute(
+        """
+        SELECT m.id, m.name, m.initials, m.savings, m.accent_color,
+               COALESCE(SUM(c.amount), 0) AS contributed
+        FROM members AS m
+        LEFT JOIN contributions AS c ON c.member_id = m.id
+        GROUP BY m.id
+        ORDER BY m.id
+        """
+    ).fetchall()
+    monthly_rows = db.execute(
+        """
+        SELECT month, SUM(amount) AS total
+        FROM contributions
+        GROUP BY month
+        ORDER BY month
+        """
+    ).fetchall()
+    monthly_target_per_member = int(
+        db.execute(
             "SELECT value FROM settings WHERE key = 'monthly_contribution'"
-        ),
-        "meetings": "SELECT * FROM meetings ORDER BY year DESC",
-        "announcements": """
-            SELECT id, title, body, created_at
-            FROM announcements
-            WHERE published = 1
-            ORDER BY created_at DESC, id DESC
-            LIMIT 10
-        """,
-    }
-    with ThreadPoolExecutor(
-        max_workers=len(queries), thread_name_prefix="public-data-query"
-    ) as executor:
-        futures = {
-            name: executor.submit(_execute_public_query, query)
-            for name, query in queries.items()
-        }
-        results = {name: future.result() for name, future in futures.items()}
-
-    return _build_public_data(
-        results["members"],
-        results["months"],
-        int(results["monthly_contribution"][0]["value"]),
-        results["meetings"],
-        results["announcements"],
+        ).fetchone()["value"]
     )
-
-
-def _fallback_public_data() -> dict:
-    members = [
-        {
-            "id": index,
-            "name": name,
-            "initials": initials,
-            "savings": savings,
-            "accent_color": accent_color,
-            "contributed": 115_000,
-        }
-        for index, (name, initials, savings, accent_color) in enumerate(
-            SEEDED_MEMBERS, start=1
-        )
-    ]
-    months = [
-        {"month": f"{year}-{month:02d}", "total": len(SEEDED_MEMBERS) * 5_000}
-        for year, last_month in ((2025, 12), (2026, 11))
-        for month in range(1, last_month + 1)
-    ]
-    meeting = {
-        "year": 2026,
-        "host": "Ummi Kweya",
-        "host_role": "Group Secretary",
-        "group_name": "The Moguls",
-        "group_description": "The upcoming junior school deputies and senior teachers",
-        "location": "Nambale, Busia County",
-        "meeting_date": "2026-12-19",
-    }
-    announcement = {
-        "id": 1,
-        "title": "Annual meeting date",
-        "body": (
-            "The annual meeting will take place on 19 December 2026 in "
-            "Nambale, Busia County."
-        ),
-        "created_at": "2026-12-16 00:00:00",
-    }
+    total_contributed = db.execute(
+        "SELECT COALESCE(SUM(amount), 0) AS total FROM contributions"
+    ).fetchone()["total"]
+    latest_update = db.execute(
+        "SELECT MAX(created_at) AS updated_at FROM contribution_audit"
+    ).fetchone()["updated_at"]
+    checked_at = datetime.now(timezone.utc).isoformat()
     return {
-        "members": members,
-        "summary": {
-            "monthlyContribution": 5_000,
-            "monthlyGroupTotal": len(SEEDED_MEMBERS) * 5_000,
-            "totalContributions": sum(month["total"] for month in months),
-            "throughMonth": "2026-11",
-            "months": months,
-        },
-        "meeting": meeting,
-        "meetings": [meeting],
-        "announcements": [announcement],
+        "groupTotalContributed": total_contributed,
+        "groupTarget": monthly_target_per_member * len(members),
+        "monthlyContributionPerMember": monthly_target_per_member,
+        "monthlyGroupTotal": monthly_rows[-1]["total"] if monthly_rows else 0,
+        "totalContributions": total_contributed,
+        "throughMonth": monthly_rows[-1]["month"] if monthly_rows else None,
+        "months": [
+            {"month": row["month"], "total": row["total"]}
+            for row in monthly_rows
+        ],
+        "members": [
+            {
+                "id": row["id"],
+                "name": row["name"],
+                "initials": row["initials"],
+                "savings": row["savings"],
+                "accentColor": row["accent_color"],
+                "contributed": row["contributed"],
+            }
+            for row in members
+        ],
+        "lastUpdated": (
+            latest_update.isoformat()
+            if hasattr(latest_update, "isoformat")
+            else latest_update
+        ),
+        "checkedAt": checked_at,
     }
-
-
-def _refresh_public_data_cache() -> dict:
-    global _public_data_cache, _public_data_cache_updated_at
-    global _public_data_retry_after
-    data = _load_public_data_from_database()
-    with _public_data_cache_lock:
-        _public_data_cache = data
-        _public_data_cache_updated_at = time.monotonic()
-        _public_data_retry_after = 0.0
-    return data
-
-
-def _log_public_data_refresh_error(future: Future) -> None:
-    global _public_data_retry_after
-    if future.cancelled():
-        return
-    error = future.exception()
-    if error is not None:
-        with _public_data_cache_lock:
-            _public_data_retry_after = (
-                time.monotonic() + PUBLIC_DATA_RETRY_DELAY_SECONDS
-            )
-        app.logger.error(
-            "Could not refresh public homepage data; serving cached/fallback data: %s",
-            error,
-            exc_info=(type(error), error, error.__traceback__),
-        )
-
-
-def get_cached_public_data() -> dict:
-    global _public_data_refresh_future
-    now = time.monotonic()
-    started_refresh = False
-    new_refresh_future = None
-    with _public_data_cache_lock:
-        cached_data = copy.deepcopy(_public_data_cache)
-        cache_age = now - _public_data_cache_updated_at
-        refresh_future = _public_data_refresh_future
-        if cached_data is None or cache_age >= PUBLIC_DATA_CACHE_SECONDS:
-            if (
-                (refresh_future is None or refresh_future.done())
-                and now >= _public_data_retry_after
-            ):
-                new_refresh_future = _public_data_executor.submit(
-                    _refresh_public_data_cache
-                )
-                refresh_future = new_refresh_future
-                _public_data_refresh_future = new_refresh_future
-                started_refresh = True
-
-    if new_refresh_future is not None:
-        new_refresh_future.add_done_callback(_log_public_data_refresh_error)
-
-    if cached_data is not None:
-        return cached_data
-
-    if refresh_future is None or not started_refresh:
-        return _fallback_public_data()
-    try:
-        return copy.deepcopy(
-            refresh_future.result(timeout=PUBLIC_DATA_REQUEST_TIMEOUT_SECONDS)
-        )
-    except FutureTimeoutError:
-        app.logger.warning(
-            "Public homepage data exceeded %.1f seconds; serving fallback data.",
-            PUBLIC_DATA_REQUEST_TIMEOUT_SECONDS,
-        )
-    except Exception as error:
-        app.logger.warning(
-            "Public homepage data refresh failed; serving fallback data: %s",
-            error,
-        )
-    return _fallback_public_data()
 
 
 def answer_public_site_question(question: str, public_data: dict) -> str | None:
@@ -942,9 +845,20 @@ def service_worker():
 
 @app.get("/api/public-data")
 def public_data():
-    if app.config.get("TESTING"):
+    try:
         return jsonify(get_public_data())
-    return jsonify(_add_public_response_fields(get_cached_public_data()))
+    except (sqlite3.Error, psycopg.Error):
+        app.logger.exception("Could not read current public dashboard data.")
+        return jsonify(error="Current public data is temporarily unavailable."), 503
+
+
+@app.get("/api/public-summary")
+def public_summary():
+    try:
+        return jsonify(get_public_summary())
+    except (sqlite3.Error, psycopg.Error):
+        app.logger.exception("Could not read current public financial summary.")
+        return jsonify(error="Current public data is temporarily unavailable."), 503
 
 
 @app.get("/api/csrf")
@@ -1321,10 +1235,12 @@ def admin_setup():
                 raise ValueError("Password must be at least 12 characters.")
             if password != confirm:
                 raise ValueError("The password confirmation does not match.")
-            get_db().execute(
+            cursor = get_db().execute(
                 "INSERT INTO admins (username, password_hash) VALUES (?, ?)",
                 (username, generate_password_hash(password)),
             )
+            if cursor.rowcount != 1:
+                abort(500, description="Administrator account was not created.")
             get_db().commit()
             flash("Administrator created. Please sign in.", "success")
             return redirect(url_for("admin_login"))
@@ -1392,6 +1308,25 @@ def admin_dashboard():
         LIMIT 18
         """
     ).fetchall()
+    contribution_records = db.execute(
+        """
+        SELECT c.id, c.member_id, c.month, c.amount, m.name AS member_name
+        FROM contributions AS c
+        JOIN members AS m ON m.id = c.member_id
+        ORDER BY c.month DESC, m.name
+        LIMIT 100
+        """
+    ).fetchall()
+    contribution_audit = db.execute(
+        """
+        SELECT a.member_name, a.old_amount, a.new_amount, a.created_at,
+               admins.username AS admin_username
+        FROM contribution_audit AS a
+        JOIN admins ON admins.id = a.admin_id
+        ORDER BY a.created_at DESC, a.id DESC
+        LIMIT 20
+        """
+    ).fetchall()
     latest_month = db.execute(
         "SELECT MAX(month) AS month FROM contributions"
     ).fetchone()["month"]
@@ -1405,6 +1340,8 @@ def admin_dashboard():
         messages=messages,
         monthly_contribution=monthly_contribution,
         monthly_records=monthly_records,
+        contribution_records=contribution_records,
+        contribution_audit=contribution_audit,
         latest_month=latest_month or "",
         public_data=get_public_data(),
         username=session.get("admin_username", ""),
@@ -1426,10 +1363,12 @@ def admin_add_member():
         accent_color = palette[count % len(palette)]
         if count >= len(palette):
             accent_color = f"hsl({(count * 137.508) % 360:.1f} 48% 38%)"
-        get_db().execute(
+        cursor = get_db().execute(
             "INSERT INTO members (name, initials, savings, accent_color) VALUES (?, ?, ?, ?)",
             (name, initials, savings, accent_color),
         )
+        if cursor.rowcount != 1:
+            abort(500, description="Member was not added.")
         get_db().commit()
         flash(f"Added {name}.", "success")
     except (ValueError, sqlite3.IntegrityError, psycopg.IntegrityError) as error:
@@ -1448,7 +1387,7 @@ def admin_update_member(member_id: int):
             "UPDATE members SET name = ?, initials = ?, savings = ? WHERE id = ?",
             (name, initials, savings, member_id),
         )
-        if cursor.rowcount == 0:
+        if cursor.rowcount != 1:
             abort(404)
         get_db().commit()
         flash(f"Updated {name}.", "success")
@@ -1466,11 +1405,19 @@ def admin_record_contribution():
         datetime.strptime(month, "%Y-%m")
         amount = valid_amount(request.form.get("amount", ""))
         member = get_db().execute(
-            "SELECT id FROM members WHERE id = ?", (member_id,)
+            "SELECT id, name FROM members WHERE id = ?", (member_id,)
         ).fetchone()
         if not member:
             raise ValueError("Choose a valid member.")
-        get_db().execute(
+        db = get_db()
+        previous = db.execute(
+            """
+            SELECT amount FROM contributions
+            WHERE member_id = ? AND month = ?
+            """,
+            (member_id, month),
+        ).fetchone()
+        cursor = db.execute(
             """
             INSERT INTO contributions (member_id, month, amount)
             VALUES (?, ?, ?)
@@ -1478,10 +1425,90 @@ def admin_record_contribution():
             """,
             (member_id, month, amount),
         )
-        get_db().commit()
-        flash("Contribution saved.", "success")
+        if cursor.rowcount != 1:
+            abort(500, description="Contribution was not saved.")
+        audit_cursor = db.execute(
+            """
+            INSERT INTO contribution_audit
+                (admin_id, member_id, member_name, old_amount, new_amount)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (
+                session["admin_id"],
+                member_id,
+                member["name"],
+                previous["amount"] if previous else None,
+                amount,
+            ),
+        )
+        if audit_cursor.rowcount != 1:
+            abort(500, description="Contribution audit was not recorded.")
+        db.commit()
+        member_total = db.execute(
+            "SELECT COALESCE(SUM(amount), 0) AS total FROM contributions WHERE member_id = ?",
+            (member_id,),
+        ).fetchone()["total"]
+        group_total = db.execute(
+            "SELECT COALESCE(SUM(amount), 0) AS total FROM contributions"
+        ).fetchone()["total"]
+        flash(
+            f"Contribution saved. {member['name']}'s recorded total is "
+            f"Sh. {member_total:,}; group total is Sh. {group_total:,}.",
+            "success",
+        )
     except (ValueError, TypeError) as error:
         flash(str(error) or "Enter a valid contribution.", "error")
+    return redirect(url_for("admin_dashboard") + "#contributions")
+
+
+@app.post("/admin/contributions/<int:contribution_id>/delete")
+@admin_required
+def admin_delete_contribution(contribution_id: int):
+    db = get_db()
+    contribution = db.execute(
+        """
+        SELECT c.member_id, c.month, c.amount, m.name AS member_name
+        FROM contributions AS c
+        JOIN members AS m ON m.id = c.member_id
+        WHERE c.id = ?
+        """,
+        (contribution_id,),
+    ).fetchone()
+    if not contribution:
+        abort(404)
+    cursor = db.execute(
+        "DELETE FROM contributions WHERE id = ?", (contribution_id,)
+    )
+    if cursor.rowcount != 1:
+        abort(404, description="Contribution was not deleted.")
+    audit_cursor = db.execute(
+        """
+        INSERT INTO contribution_audit
+            (admin_id, member_id, member_name, old_amount, new_amount)
+        VALUES (?, ?, ?, ?, 0)
+        """,
+        (
+            session["admin_id"],
+            contribution["member_id"],
+            contribution["member_name"],
+            contribution["amount"],
+        ),
+    )
+    if audit_cursor.rowcount != 1:
+        abort(500, description="Contribution audit was not recorded.")
+    db.commit()
+    member_total = db.execute(
+        "SELECT COALESCE(SUM(amount), 0) AS total FROM contributions WHERE member_id = ?",
+        (contribution["member_id"],),
+    ).fetchone()["total"]
+    group_total = db.execute(
+        "SELECT COALESCE(SUM(amount), 0) AS total FROM contributions"
+    ).fetchone()["total"]
+    flash(
+        f"Contribution removed. {contribution['member_name']}'s recorded total is "
+        f"Sh. {member_total:,}; group total is Sh. {group_total:,}.",
+        "success",
+    )
     return redirect(url_for("admin_dashboard") + "#contributions")
 
 
@@ -1490,10 +1517,12 @@ def admin_record_contribution():
 def admin_update_monthly_contribution():
     try:
         amount = valid_amount(request.form.get("monthly_contribution", ""))
-        get_db().execute(
+        cursor = get_db().execute(
             "UPDATE settings SET value = ? WHERE key = 'monthly_contribution'",
             (str(amount),),
         )
+        if cursor.rowcount != 1:
+            abort(404, description="Monthly contribution setting was not found.")
         get_db().commit()
         flash("Monthly contribution setting saved.", "success")
     except ValueError as error:
@@ -1516,7 +1545,7 @@ def admin_save_meeting():
         meeting_date = form_text("meeting_date", "Meeting date", 30, required=False)
         if meeting_date:
             date.fromisoformat(meeting_date)
-        get_db().execute(
+        cursor = get_db().execute(
             """
             INSERT INTO meetings
                 (year, host, host_role, group_name, group_description, location, meeting_date)
@@ -1531,6 +1560,8 @@ def admin_save_meeting():
             """,
             (year, host, host_role, group_name, group_description, location, meeting_date),
         )
+        if cursor.rowcount != 1:
+            abort(500, description="Meeting details were not saved.")
         get_db().commit()
         flash(f"Meeting details for {year} saved.", "success")
     except (ValueError, TypeError) as error:
@@ -1544,9 +1575,11 @@ def admin_add_announcement():
     try:
         title = form_text("title", "Announcement title", 120)
         body = form_text("body", "Announcement", 2000)
-        get_db().execute(
+        cursor = get_db().execute(
             "INSERT INTO announcements (title, body) VALUES (?, ?)", (title, body)
         )
+        if cursor.rowcount != 1:
+            abort(500, description="Announcement was not published.")
         get_db().commit()
         flash("Announcement published.", "success")
     except ValueError as error:
@@ -1557,7 +1590,11 @@ def admin_add_announcement():
 @app.post("/admin/announcements/<int:announcement_id>/delete")
 @admin_required
 def admin_delete_announcement(announcement_id: int):
-    get_db().execute("DELETE FROM announcements WHERE id = ?", (announcement_id,))
+    cursor = get_db().execute(
+        "DELETE FROM announcements WHERE id = ?", (announcement_id,)
+    )
+    if cursor.rowcount != 1:
+        abort(404, description="Announcement was not found.")
     get_db().commit()
     flash("Announcement removed.", "success")
     return redirect(url_for("admin_dashboard") + "#announcements")
@@ -1572,7 +1609,7 @@ def admin_update_message_status(message_id: int):
     cursor = get_db().execute(
         "UPDATE contact_messages SET status = ? WHERE id = ?", (status, message_id)
     )
-    if cursor.rowcount == 0:
+    if cursor.rowcount != 1:
         abort(404)
     get_db().commit()
     return redirect(url_for("admin_dashboard") + "#messages")

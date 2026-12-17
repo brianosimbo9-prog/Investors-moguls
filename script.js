@@ -206,41 +206,37 @@ function formatLongDate(value) {
 function bindMemberButton(button, member) {
   button.addEventListener("click", () => {
     if (!memberDialog) return;
-    memberDialog.style.setProperty("--member-accent", member.accentColor);
-    setText("#member-dialog-name", member.name);
-    setText(
-      "#member-individual-savings",
-      member.savings === null ? "Not provided" : formatShillings(member.savings),
-    );
-    setText(
-      "#member-monthly-contribution",
-      formatShillings(publicData?.summary.monthlyContribution ?? 5000),
-    );
-    setText(
-      "#member-total-contribution",
-      formatShillings(member.contributed ?? 0),
-    );
-    setText(
-      "#member-contribution-period",
-      `Table banking through ${formatMonth(publicData?.summary.throughMonth)}`,
-    );
-    memberDialog.showModal();
+    showMemberDetails(member);
   });
 }
 
-if (memberDialog) {
-  document.querySelectorAll(".member-item").forEach((button) => {
-    bindMemberButton(button, {
-      name: button.dataset.memberName,
-      savings:
-        button.dataset.savings === "" ? null : Number(button.dataset.savings),
-      contributed: 0,
-      accentColor: getComputedStyle(button)
-        .getPropertyValue("--member-accent")
-        .trim(),
-    });
-  });
+function showMemberDetails(member) {
+  if (!memberDialog) return;
+  memberDialog.dataset.memberId = member.id;
+  memberDialog.style.setProperty("--member-accent", member.accentColor);
+  setText("#member-dialog-name", member.name);
+  setText(
+    "#member-individual-savings",
+    member.savings === null ? "Not provided" : formatShillings(member.savings),
+  );
+  setText(
+    "#member-monthly-contribution",
+    publicData?.summary
+      ? formatShillings(publicData.summary.monthlyContribution)
+      : "Unavailable",
+  );
+  setText(
+    "#member-total-contribution",
+    formatShillings(member.contributed ?? 0),
+  );
+  setText(
+    "#member-contribution-period",
+    `Table banking through ${formatMonth(publicData?.summary.throughMonth)}`,
+  );
+  if (!memberDialog.open) memberDialog.showModal();
+}
 
+if (memberDialog) {
   memberDialog.addEventListener("click", (event) => {
     if (event.target === memberDialog) memberDialog.close();
   });
@@ -470,6 +466,28 @@ function renderHomeStats(memberCount) {
   });
 }
 
+function renderRsvpAttendees(attendees) {
+  const attendeeList = document.querySelector("#rsvp-attendee-list");
+  if (!attendeeList) return;
+
+  const names = Array.isArray(attendees)
+    ? attendees
+    : ["Attendee names are temporarily unavailable."];
+  const fragment = document.createDocumentFragment();
+  if (names.length === 0) {
+    const emptyState = document.createElement("li");
+    emptyState.textContent = "No confirmed attendees yet.";
+    fragment.append(emptyState);
+  } else {
+    names.forEach((name) => {
+      const item = document.createElement("li");
+      item.textContent = name;
+      fragment.append(item);
+    });
+  }
+  attendeeList.replaceChildren(fragment);
+}
+
 function beginFormSubmit(form, submitter) {
   if (form.dataset.submitting === "true") return false;
   form.dataset.submitting = "true";
@@ -569,9 +587,111 @@ function renderPublicData(data) {
   renderAnnouncements(data.announcements, data.meeting);
   renderHomeMembers(data.members);
   renderHomeStats(data.members.length);
+  renderRsvpAttendees(data.rsvpAttendees);
+  const liveStatus = document.querySelector("#contribution-live-status");
+  if (liveStatus) liveStatus.textContent = "Live contribution data loaded.";
 }
 
-const publicDataRequest = fetch("/api/public-data")
+function renderPublicSummary(data) {
+  const summary = {
+    monthlyContribution: data.monthlyContributionPerMember,
+    monthlyGroupTotal: data.monthlyGroupTotal,
+    totalContributions: data.totalContributions,
+    throughMonth: data.throughMonth,
+    months: data.months,
+  };
+  publicData = { ...publicData, members: data.members, summary };
+  setText("#monthly-per-member", formatShillings(summary.monthlyContribution));
+  setText("#monthly-group-total", formatShillings(summary.monthlyGroupTotal));
+  setText("#total-group-contributions", formatShillings(summary.totalContributions));
+  setText("#contribution-target", formatShillings(data.groupTarget));
+  const contributionNote = document.querySelector(".contribution-note");
+  if (contributionNote) {
+    contributionNote.textContent =
+      `Totals reflect recorded contributions from ${data.members.length} members` +
+      (summary.throughMonth
+        ? ` through ${formatMonth(summary.throughMonth)}.`
+        : ".");
+  }
+  renderMembers(data.members);
+  renderChart(summary.months);
+
+  if (memberDialog?.open) {
+    const activeMember = data.members.find(
+      (member) => String(member.id) === memberDialog.dataset.memberId,
+    );
+    if (activeMember) showMemberDetails(activeMember);
+    else memberDialog.close();
+  }
+
+  const liveStatus = document.querySelector("#contribution-live-status");
+  if (liveStatus) {
+    const checkedAt = new Date(data.checkedAt);
+    const ageSeconds = (Date.now() - checkedAt.getTime()) / 1000;
+    liveStatus.textContent =
+      ageSeconds < 60
+        ? "Updated just now"
+        : `Updated ${checkedAt.toLocaleTimeString([], {
+            hour: "2-digit",
+            minute: "2-digit",
+          })}`;
+  }
+  const error = document.querySelector("#public-data-error");
+  if (error) error.hidden = true;
+}
+
+const publicMemberDashboard = Boolean(memberGrid);
+let publicSummaryTimer = null;
+let publicSummaryRequestInFlight = false;
+
+async function refreshPublicSummary() {
+  if (!publicMemberDashboard || document.visibilityState === "hidden" ||
+      publicSummaryRequestInFlight) return;
+  publicSummaryRequestInFlight = true;
+  try {
+    const response = await fetch("/api/public-summary", { cache: "no-store" });
+    if (!response.ok) throw new Error("Live contribution data is unavailable.");
+    renderPublicSummary(await response.json());
+    document.body.classList.remove("is-offline");
+  } catch {
+    const liveStatus = document.querySelector("#contribution-live-status");
+    if (liveStatus) {
+      liveStatus.textContent = navigator.onLine
+        ? "Live data unavailable — showing the last loaded figures."
+        : "Offline — showing the last loaded figures.";
+    }
+  } finally {
+    publicSummaryRequestInFlight = false;
+  }
+}
+
+function startPublicSummaryPolling() {
+  if (!publicMemberDashboard || document.visibilityState === "hidden") return;
+  window.clearInterval(publicSummaryTimer);
+  refreshPublicSummary();
+  publicSummaryTimer = window.setInterval(refreshPublicSummary, 15000);
+}
+
+if (publicMemberDashboard) {
+  startPublicSummaryPolling();
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") {
+      window.clearInterval(publicSummaryTimer);
+    } else {
+      startPublicSummaryPolling();
+    }
+  });
+  window.addEventListener("focus", refreshPublicSummary);
+  window.addEventListener("online", refreshPublicSummary);
+  window.addEventListener("offline", () => {
+    const liveStatus = document.querySelector("#contribution-live-status");
+    if (liveStatus) {
+      liveStatus.textContent = "Offline — showing the last loaded figures.";
+    }
+  });
+}
+
+const publicDataRequest = fetch("/api/public-data", { cache: "no-store" })
   .then((response) => {
     if (!response.ok) throw new Error("Unable to load public group data.");
     return response.json();

@@ -48,20 +48,24 @@
           >
             <article class="contribution-stat">
               <span>Monthly contribution per member</span>
-              <strong id="monthly-per-member">Sh. 5,000</strong>
+              <strong id="monthly-per-member">Loading…</strong>
             </article>
             <article class="contribution-stat">
               <span>Monthly group contributions</span>
-              <strong id="monthly-group-total">Sh. 60,000</strong>
+              <strong id="monthly-group-total">Loading…</strong>
             </article>
             <article class="contribution-stat">
               <span>Total contributions to date</span>
-              <strong id="total-group-contributions">Sh. 1,380,000</strong>
+              <strong id="total-group-contributions">Loading…</strong>
+            </article>
+            <article class="contribution-stat">
+              <span>Monthly group target</span>
+              <strong id="contribution-target">Loading…</strong>
             </article>
           </section>
-          <p class="contribution-note">
-            Totals are calculated from 12 members contributing Sh. 5,000 each
-            per month through the latest recorded month.
+          <p class="contribution-note">Totals are calculated from recorded contribution entries.</p>
+          <p class="contribution-live-status" id="contribution-live-status" role="status" aria-live="polite">
+            Loading current contribution data…
           </p>
           <section class="contribution-chart-card" aria-labelledby="chart-title">
             <div class="chart-heading">
@@ -94,19 +98,8 @@
                 </label>
                 <p class="member-search-status" id="member-search-status" role="status" aria-live="polite"></p>
               </div>
-              <div class="members-grid">
-                <button class="member-item" type="button" data-member-name="Jaffar Wesonga" data-savings="1700"><span class="member-avatar">JW</span><strong>Jaffar Wesonga</strong></button>
-                <button class="member-item" type="button" data-member-name="Erick Ouma" data-savings="400"><span class="member-avatar">EO</span><strong>Erick Ouma</strong></button>
-                <button class="member-item" type="button" data-member-name="Brian Osimbo" data-savings="0"><span class="member-avatar">BO</span><strong>Brian Osimbo</strong></button>
-                <button class="member-item" type="button" data-member-name="Omar Murunga" data-savings="0"><span class="member-avatar">OM</span><strong>Omar Murunga</strong></button>
-                <button class="member-item" type="button" data-member-name="Diana Beatrice" data-savings="1300"><span class="member-avatar">DB</span><strong>Diana Beatrice</strong></button>
-                <button class="member-item" type="button" data-member-name="Stephen Oduor" data-savings="700"><span class="member-avatar">SO</span><strong>Stephen Oduor</strong></button>
-                <button class="member-item" type="button" data-member-name="Esther Bochaberi" data-savings=""><span class="member-avatar">EB</span><strong>Esther Bochaberi</strong></button>
-                <button class="member-item" type="button" data-member-name="Razia Ibrahim" data-savings="400"><span class="member-avatar">RI</span><strong>Razia Ibrahim</strong></button>
-                <button class="member-item" type="button" data-member-name="Janet Wangatia" data-savings="0"><span class="member-avatar">JW</span><strong>Janet Wangatia</strong></button>
-                <button class="member-item" type="button" data-member-name="Antony Ogutu" data-savings="400"><span class="member-avatar">AO</span><strong>Antony Ogutu</strong></button>
-                <button class="member-item" type="button" data-member-name="Zainab Mukulo" data-savings="700"><span class="member-avatar">ZM</span><strong>Zainab Mukulo</strong></button>
-                <button class="member-item" type="button" data-member-name="Ummi Kweya" data-savings="800"><span class="member-avatar">UK</span><strong>Ummi Kweya</strong></button>
+              <div class="members-grid" aria-busy="true">
+                <p>Loading current member records…</p>
               </div>
             </div>
 

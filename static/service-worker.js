@@ -1,4 +1,4 @@
-const CACHE_VERSION = "investors-moguls-v3";
+const CACHE_VERSION = "investors-moguls-v4";
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const OFFLINE_URL = "/static/offline.html";
 const STATIC_URLS = [

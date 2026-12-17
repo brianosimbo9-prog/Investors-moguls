@@ -1285,7 +1285,7 @@ a {
 
 .contribution-summary {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 14px;
 }
 
@@ -1319,6 +1319,13 @@ a {
   color: var(--muted);
   font-size: 12px;
   line-height: 1.6;
+}
+
+.contribution-live-status {
+  min-height: 18px;
+  margin: -42px 0 28px;
+  color: var(--muted);
+  font-size: 11px;
 }
 
 .member-instruction {
@@ -1761,7 +1768,7 @@ a {
   }
 
   .contribution-summary {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .contribution-stat {
@@ -3638,6 +3645,50 @@ a {
   line-height: 1.8;
 }
 
+.home-page .rsvp-attendees {
+  margin-top: 24px;
+  padding: 18px;
+  border: 1px solid rgba(217, 164, 65, 0.32);
+  border-radius: 16px;
+  background: rgba(6, 35, 27, 0.4);
+}
+
+.home-page .rsvp-attendees h3 {
+  margin: 0 0 12px;
+  color: #f5efe0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 20px;
+  font-weight: 500;
+}
+
+.home-page .rsvp-attendee-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-page .rsvp-attendee-list li {
+  max-width: 100%;
+  padding: 7px 12px;
+  border: 1px solid rgba(217, 164, 65, 0.28);
+  border-radius: 999px;
+  background: rgba(14, 91, 63, 0.5);
+  color: #f5efe0;
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.home-page .rsvp-attendee-notice {
+  margin: 12px 0 0;
+  color: rgba(245, 239, 224, 0.68);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .home-page .site-form {
   padding: clamp(20px, 4vw, 34px);
   border: 1px solid rgba(217, 164, 65, 0.24);
@@ -4075,6 +4126,56 @@ a {
   font: inherit;
   font-size: 16px;
   box-sizing: border-box;
+}
+
+.home-page .rsvp-form :is(input:not([type="hidden"]), select, textarea) {
+  border-color: rgba(217, 164, 65, 0.48);
+  background: #f5efe0;
+  color: #06231b;
+  caret-color: #0e5b3f;
+  color-scheme: light;
+}
+
+.home-page .rsvp-form :is(input, select, textarea)::placeholder {
+  color: #586b61;
+  opacity: 1;
+}
+
+.home-page .rsvp-form select option {
+  background: #f5efe0;
+  color: #06231b;
+}
+
+.home-page .rsvp-form {
+  animation: rsvp-form-enter 560ms cubic-bezier(0.2, 0.7, 0.2, 1) 80ms both;
+}
+
+.home-page .rsvp-form .form-status:not(:empty) {
+  animation: rsvp-status-enter 240ms ease-out both;
+}
+
+@keyframes rsvp-form-enter {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes rsvp-status-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .site-form label,
