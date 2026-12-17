@@ -1345,6 +1345,22 @@ a {
   font-weight: 500;
 }
 
+.contribution-summary [class*="contribution-stat"]:nth-child(1) {
+  transition-delay: 0ms;
+}
+
+.contribution-summary [class*="contribution-stat"]:nth-child(2) {
+  transition-delay: 80ms;
+}
+
+.contribution-summary [class*="contribution-stat"]:nth-child(3) {
+  transition-delay: 160ms;
+}
+
+.contribution-summary [class*="contribution-stat"]:nth-child(4) {
+  transition-delay: 240ms;
+}
+
 .contribution-note {
   margin: 12px 0 54px;
   color: var(--muted);

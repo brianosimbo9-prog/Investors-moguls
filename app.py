@@ -490,18 +490,23 @@ def get_public_data() -> dict:
         ORDER BY month
         """
     ).fetchall()
-    total_contributed = db.execute(
-        "SELECT COALESCE(SUM(amount), 0) AS total FROM contributions"
-    ).fetchone()["total"]
-    total_individual_contributions = db.execute(
-        "SELECT COALESCE(SUM(savings), 0) AS total FROM members"
-    ).fetchone()["total"]
+    total_contributed = sum(row["total"] for row in monthly_rows)
+    total_individual_contributions = sum(
+        row["savings"] or 0 for row in members
+    )
     expected_monthly = int(
         db.execute(
             "SELECT value FROM settings WHERE key = 'monthly_contribution'"
         ).fetchone()["value"]
     )
-    meetings = db.execute("SELECT * FROM meetings ORDER BY year DESC").fetchall()
+    meetings = db.execute(
+        """
+        SELECT year, host, host_role, group_name, group_description, location,
+               meeting_date
+        FROM meetings
+        ORDER BY year DESC
+        """
+    ).fetchall()
     announcements = db.execute(
         """
         SELECT id, title, body, created_at
@@ -569,12 +574,10 @@ def get_public_summary() -> dict:
             "SELECT value FROM settings WHERE key = 'monthly_contribution'"
         ).fetchone()["value"]
     )
-    total_contributed = db.execute(
-        "SELECT COALESCE(SUM(amount), 0) AS total FROM contributions"
-    ).fetchone()["total"]
-    total_individual_contributions = db.execute(
-        "SELECT COALESCE(SUM(savings), 0) AS total FROM members"
-    ).fetchone()["total"]
+    total_contributed = sum(row["total"] for row in monthly_rows)
+    total_individual_contributions = sum(
+        row["savings"] or 0 for row in members
+    )
     latest_update = db.execute(
         "SELECT MAX(created_at) AS updated_at FROM contribution_audit"
     ).fetchone()["updated_at"]
@@ -1327,17 +1330,40 @@ def admin_logout():
 @admin_required
 def admin_dashboard():
     db = get_db()
-    members_rows = db.execute("SELECT * FROM members ORDER BY id").fetchall()
-    meetings_rows = db.execute("SELECT * FROM meetings ORDER BY year DESC").fetchall()
+    members_rows = db.execute(
+        "SELECT id, name, savings FROM members ORDER BY id"
+    ).fetchall()
+    meetings_rows = db.execute(
+        """
+        SELECT year, host, host_role, group_name, group_description, location,
+               meeting_date
+        FROM meetings
+        ORDER BY year DESC
+        """
+    ).fetchall()
     current_meeting = meetings_rows[0] if meetings_rows else None
     announcements = db.execute(
-        "SELECT * FROM announcements ORDER BY created_at DESC, id DESC"
+        """
+        SELECT id, title, body, created_at
+        FROM announcements
+        ORDER BY created_at DESC, id DESC
+        """
     ).fetchall()
     rsvps = db.execute(
-        "SELECT * FROM rsvps ORDER BY created_at DESC, id DESC LIMIT 100"
+        """
+        SELECT year, name, contact, attendance, note, created_at
+        FROM rsvps
+        ORDER BY created_at DESC, id DESC
+        LIMIT 100
+        """
     ).fetchall()
     messages = db.execute(
-        "SELECT * FROM contact_messages ORDER BY created_at DESC, id DESC LIMIT 100"
+        """
+        SELECT id, name, email, subject, message, status, created_at
+        FROM contact_messages
+        ORDER BY created_at DESC, id DESC
+        LIMIT 100
+        """
     ).fetchall()
     monthly_contribution = db.execute(
         "SELECT value FROM settings WHERE key = 'monthly_contribution'"

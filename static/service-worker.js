@@ -1,10 +1,10 @@
-const CACHE_VERSION = "investors-moguls-v6";
+const CACHE_VERSION = "investors-moguls-v7";
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const OFFLINE_URL = "/static/offline.html";
 const STATIC_URLS = [
-  "/style.css",
-  "/script.js",
-  "/chatbot.js",
+  "/style.css?v=3",
+  "/script.js?v=3",
+  "/chatbot.js?v=3",
   "/service-worker.js",
   "/static/manifest.webmanifest",
   "/static/icons/icon-192.png",
@@ -13,6 +13,9 @@ const STATIC_URLS = [
   "/static/icons/logo.svg",
   OFFLINE_URL,
 ];
+const STATIC_PATHS = new Set(
+  STATIC_URLS.map((assetUrl) => new URL(assetUrl, self.location.origin).pathname),
+);
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -74,7 +77,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (!STATIC_URLS.includes(url.pathname)) return;
+  if (!STATIC_PATHS.has(url.pathname)) return;
   event.respondWith(
     caches.open(STATIC_CACHE).then((cache) =>
       cache.match(request).then(

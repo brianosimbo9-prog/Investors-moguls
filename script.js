@@ -15,8 +15,15 @@ if (!document.body.classList.contains("admin-page")) {
   );
   if ("serviceWorker" in navigator && (window.location.protocol === "https:" || isLocalhost)) {
     navigator.serviceWorker
-      .register("/service-worker.js")
-      .catch((error) => console.error("Service worker registration failed.", error));
+      .register("/service-worker.js", { updateViaCache: "none" })
+      .then((registration) => {
+        registration.update().catch((error) => {
+          console.error("Service worker update check failed.", error);
+        });
+      })
+      .catch((error) => {
+        console.error("Service worker registration failed.", error);
+      });
   }
 }
 
@@ -176,6 +183,7 @@ if (!document.body.classList.contains("home-page")) {
 }
 
 let publicData = null;
+let loadedMembers = [];
 const memberDialog = document.querySelector(".member-dialog");
 const memberGrid = document.querySelector(".members-grid");
 const memberSearch = document.querySelector("#member-search");
@@ -216,7 +224,7 @@ function showPublicDataError(message) {
   if (!publicData) {
     setText("#monthly-per-member", "Unavailable");
     setText("#monthly-group-total", "Unavailable");
-    setText("#total-group-contributions", "Unavailable");
+    setText("#individual-contributions-total", "Unavailable");
     setText("#contribution-target", "Unavailable");
   }
 }
@@ -241,12 +249,16 @@ function formatLongDate(value) {
 function bindMemberButton(button, member) {
   button.addEventListener("click", () => {
     if (!memberDialog) return;
-    showMemberDetails(member);
+    showMemberDetails(member.id);
   });
 }
 
-function showMemberDetails(member) {
+function showMemberDetails(memberId) {
   if (!memberDialog) return;
+  const member = loadedMembers.find(
+    (candidate) => String(candidate.id) === String(memberId),
+  );
+  if (!member) return;
   memberDialog.dataset.memberId = member.id;
   memberDialog.style.setProperty("--member-accent", member.accentColor);
   setText("#member-dialog-name", member.name);
@@ -672,6 +684,7 @@ if ("IntersectionObserver" in window && submitButtons.length > 0) {
 
 function renderPublicData(data) {
   publicData = data;
+  loadedMembers = data.members;
   window.investorsPublicData = data;
   document.dispatchEvent(
     new CustomEvent("investors:public-data", { detail: data }),
@@ -703,6 +716,7 @@ function renderPublicData(data) {
 }
 
 function renderPublicSummary(data) {
+  loadedMembers = data.members;
   const summary = {
     monthlyContribution: data.monthlyContributionPerMember,
     monthlyGroupTotal: data.monthlyGroupTotal,
@@ -739,7 +753,7 @@ function renderPublicSummary(data) {
     const activeMember = data.members.find(
       (member) => String(member.id) === memberDialog.dataset.memberId,
     );
-    if (activeMember) showMemberDetails(activeMember);
+    if (activeMember) showMemberDetails(activeMember.id);
     else memberDialog.close();
   }
 
@@ -785,15 +799,14 @@ async function refreshPublicSummary() {
   }
 }
 
-function startPublicSummaryPolling() {
+function startPublicSummaryPolling({ refreshImmediately = true } = {}) {
   if (!publicMemberDashboard || document.visibilityState === "hidden") return;
   window.clearInterval(publicSummaryTimer);
-  refreshPublicSummary();
+  if (refreshImmediately) refreshPublicSummary();
   publicSummaryTimer = window.setInterval(refreshPublicSummary, 15000);
 }
 
 if (publicMemberDashboard) {
-  startPublicSummaryPolling();
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") {
       window.clearInterval(publicSummaryTimer);
@@ -813,10 +826,19 @@ if (publicMemberDashboard) {
 
 async function loadPublicData() {
   try {
-    const response = await fetch("/api/public-data", { cache: "no-store" });
+    const [response, summaryResponse] = await Promise.all([
+      fetch("/api/public-data", { cache: "no-store" }),
+      publicMemberDashboard
+        ? fetch("/api/public-summary", { cache: "no-store" }).catch(() => null)
+        : Promise.resolve(null),
+    ]);
     if (!response.ok) throw new Error("Unable to load public group data.");
-    const data = await response.json();
+    const [data, summary] = await Promise.all([
+      response.json(),
+      summaryResponse?.ok ? summaryResponse.json() : Promise.resolve(null),
+    ]);
     renderPublicData(data);
+    if (summary) renderPublicSummary(summary);
     return data;
   } catch {
     showPublicDataError(
@@ -827,6 +849,11 @@ async function loadPublicData() {
 }
 
 let publicDataRequest = loadPublicData();
+if (publicMemberDashboard) {
+  publicDataRequest.then(() => {
+    startPublicSummaryPolling({ refreshImmediately: false });
+  });
+}
 
 if (publicDataRetry) {
   publicDataRetry.addEventListener("click", async () => {
@@ -834,7 +861,6 @@ if (publicDataRetry) {
     publicDataRetry.textContent = "Retrying…";
     publicDataRequest = loadPublicData();
     await publicDataRequest;
-    if (publicMemberDashboard) await refreshPublicSummary();
     publicDataRetry.disabled = false;
     publicDataRetry.textContent = "Retry";
   });
@@ -919,7 +945,7 @@ if (chartPeriod) {
 if (!document.body.classList.contains("admin-page")) {
   const loadChatbot = () => {
     const chatbotScript = document.createElement("script");
-    chatbotScript.src = "/chatbot.js";
+    chatbotScript.src = "/chatbot.js?v=3";
     chatbotScript.async = true;
     chatbotScript.addEventListener("error", () => {
       console.error("The chatbot could not be loaded.");

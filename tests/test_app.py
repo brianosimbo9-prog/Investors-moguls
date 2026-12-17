@@ -494,8 +494,11 @@ class InvestorsAppTests(unittest.TestCase):
 
         self.assertIn("Monthly table banking", page)
         self.assertIn("Individual contribution", page)
+        self.assertIn("KES ...", page)
         self.assertNotIn("Total table banking", page)
         self.assertNotIn("Member grand total", page)
+        self.assertNotIn('id="table-banking-total"', page)
+        self.assertNotIn('id="combined-group-total"', page)
 
     def test_homepage_does_not_wait_for_database_initialization(self):
         with patch("app._database_initialized", False):
@@ -528,8 +531,10 @@ class InvestorsAppTests(unittest.TestCase):
         self.assertEqual(service_worker.headers["Service-Worker-Allowed"], "/")
         worker_text = service_worker.get_data(as_text=True)
         self.assertIn(
-            'const CACHE_VERSION = "investors-moguls-v6"', worker_text
+            'const CACHE_VERSION = "investors-moguls-v7"', worker_text
         )
+        self.assertIn("self.skipWaiting()", worker_text)
+        self.assertIn("self.clients.claim()", worker_text)
         self.assertIn('url.pathname.startsWith("/api/")', worker_text)
         self.assertIn('url.pathname.startsWith("/admin")', worker_text)
         self.assertIn('fetch(request, { cache: "no-store" })', worker_text)
@@ -543,6 +548,8 @@ class InvestorsAppTests(unittest.TestCase):
         homepage = self.client.get("/")
         self.assertIn(b'rel="manifest"', homepage.data)
         self.assertIn(b'rel="apple-touch-icon"', homepage.data)
+        self.assertIn(b"/style.css?v=3", homepage.data)
+        self.assertIn(b"/script.js?v=3", homepage.data)
         homepage.close()
 
         for path, size in (
