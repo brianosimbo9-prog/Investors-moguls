@@ -1168,16 +1168,47 @@ a {
   position: fixed;
   z-index: 50;
   right: 16px;
-  bottom: 16px;
+  bottom: calc(92px + env(safe-area-inset-bottom));
   max-width: 360px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
   padding: 14px;
   background: #7b2c25;
   color: var(--white);
   font-size: 13px;
+  line-height: 1.5;
 }
 
 .public-data-error[hidden] {
   display: none;
+}
+
+.public-data-error > span {
+  flex: 1 1 auto;
+}
+
+.public-data-retry {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  border-radius: 999px;
+  background: #f5efe0;
+  color: #06231b;
+  font: inherit;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.public-data-retry:disabled {
+  cursor: wait;
+  opacity: 0.72;
+}
+
+.public-data-retry:focus-visible {
+  outline: 3px solid #d9a441;
+  outline-offset: 3px;
 }
 
 .page-hero {

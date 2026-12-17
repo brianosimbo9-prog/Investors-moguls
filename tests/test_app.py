@@ -1,11 +1,14 @@
 import json
 import os
+import socket
 import tempfile
 import unittest
 from unittest.mock import patch
 
+import app as app_module
 from app import (
     DatabaseConnection,
+    _connect_database,
     app,
     get_db,
     init_database,
@@ -26,6 +29,7 @@ class RecordingConnection:
 class InvestorsAppTests(unittest.TestCase):
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
+        app_module._database_ipv4_cache.clear()
         app.config.update(
             TESTING=True,
             DATABASE=os.path.join(self.temp_dir.name, "test.sqlite3"),
@@ -50,6 +54,125 @@ class InvestorsAppTests(unittest.TestCase):
             connection.query, "SELECT id FROM members WHERE name = %s"
         )
         self.assertEqual(connection.parameters, ("Jaffar Wesonga",))
+
+    def test_postgres_connection_resolves_ipv4_and_preserves_tls_hostname(self):
+        app.config["DATABASE_URL"] = (
+            "postgresql://test-db.example.invalid/investors?sslmode=require"
+        )
+        resolved = [
+            (
+                socket.AF_INET,
+                socket.SOCK_STREAM,
+                6,
+                "",
+                ("192.0.2.44", 5432),
+            )
+        ]
+        with patch("app.socket.getaddrinfo", return_value=resolved) as getaddrinfo:
+            with patch("app.psycopg.connect", return_value=object()) as connect:
+                database = _connect_database()
+
+        getaddrinfo.assert_called_once_with(
+            "test-db.example.invalid", 5432, socket.AF_INET, socket.SOCK_STREAM
+        )
+        self.assertEqual(connect.call_args.args[0], app.config["DATABASE_URL"])
+        self.assertEqual(connect.call_args.kwargs["host"], "test-db.example.invalid")
+        self.assertEqual(connect.call_args.kwargs["hostaddr"], "192.0.2.44")
+        self.assertEqual(connect.call_args.kwargs["sslmode"], "require")
+        self.assertEqual(connect.call_args.kwargs["connect_timeout"], 15)
+        self.assertTrue(database.is_postgres)
+
+    def test_postgres_operational_error_retries_with_fresh_ipv4_resolution(self):
+        app.config["DATABASE_URL"] = (
+            "postgresql://test-db.example.invalid/investors?sslmode=require"
+        )
+        resolved_addresses = [
+            [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.0.2.44", 5432))],
+            [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.0.2.45", 5432))],
+        ]
+        with patch(
+            "app.socket.getaddrinfo", side_effect=resolved_addresses
+        ) as getaddrinfo:
+            with patch(
+                "app.psycopg.connect",
+                side_effect=[
+                    app_module.psycopg.OperationalError(
+                        "Cannot assign requested address"
+                    ),
+                    object(),
+                ],
+            ) as connect:
+                database = _connect_database(timeout_seconds=3.5)
+
+        self.assertEqual(getaddrinfo.call_count, 2)
+        self.assertEqual(connect.call_count, 2)
+        self.assertEqual(connect.call_args_list[0].kwargs["hostaddr"], "192.0.2.44")
+        self.assertEqual(connect.call_args_list[1].kwargs["hostaddr"], "192.0.2.45")
+        self.assertEqual(connect.call_args_list[1].kwargs["host"], "test-db.example.invalid")
+        self.assertEqual(connect.call_args_list[1].kwargs["connect_timeout"], 15)
+        self.assertIn("statement_timeout=3500", connect.call_args_list[1].kwargs["options"])
+        self.assertTrue(database.is_postgres)
+
+    def test_public_apis_return_json_with_configured_postgres_url(self):
+        app.config["DATABASE_URL"] = (
+            "postgresql://test-db.example.invalid/investors?sslmode=require"
+        )
+        connect_local_test_database = app_module._connect_database
+        closed_connections = 0
+
+        def connect_test_database(*, timeout_seconds=None):
+            nonlocal closed_connections
+            configured_url = app.config["DATABASE_URL"]
+            app.config["DATABASE_URL"] = None
+            try:
+                database = connect_local_test_database(
+                    timeout_seconds=timeout_seconds
+                )
+                close_connection = database.close
+
+                def close_and_track():
+                    nonlocal closed_connections
+                    close_connection()
+                    closed_connections += 1
+
+                database.close = close_and_track
+                return database
+            finally:
+                app.config["DATABASE_URL"] = configured_url
+
+        with patch(
+            "app._connect_database", side_effect=connect_test_database
+        ):
+            for path in (
+                ["/api/public-summary"] * 15 + ["/api/public-data"]
+            ):
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.content_type, "application/json")
+                response.close()
+        self.assertEqual(closed_connections, 16)
+
+    def test_public_summary_reports_database_error_without_returning_connection_url(self):
+        app.config["DATABASE_URL"] = (
+            "postgresql://test-db.example.invalid/private-test-db"
+        )
+        with patch(
+            "app._connect_database",
+            side_effect=app_module.psycopg.OperationalError(
+                "Cannot assign requested address"
+            ),
+        ):
+            with self.assertLogs("app", level="ERROR") as logs:
+                response = self.client.get("/api/public-summary")
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(
+            response.get_json()["error"],
+            "Current public data is temporarily unavailable.",
+        )
+        self.assertIn("OperationalError", logs.output[0])
+        self.assertNotIn(app.config["DATABASE_URL"], logs.output[0])
+        response.close()
 
     def test_remote_admin_setup_requires_the_configured_token(self):
         app.config["ADMIN_SETUP_TOKEN"] = "one-time-deployment-token"
@@ -306,7 +429,7 @@ class InvestorsAppTests(unittest.TestCase):
         self.assertEqual(service_worker.headers["Service-Worker-Allowed"], "/")
         worker_text = service_worker.get_data(as_text=True)
         self.assertIn(
-            'const CACHE_VERSION = "investors-moguls-v4"', worker_text
+            'const CACHE_VERSION = "investors-moguls-v5"', worker_text
         )
         self.assertIn('url.pathname.startsWith("/api/")', worker_text)
         self.assertIn('url.pathname.startsWith("/admin")', worker_text)

@@ -180,10 +180,45 @@ const memberDialog = document.querySelector(".member-dialog");
 const memberGrid = document.querySelector(".members-grid");
 const memberSearch = document.querySelector("#member-search");
 const chartPeriod = document.querySelector("#chart-period");
+const publicDataError = document.querySelector("#public-data-error");
+const publicDataErrorMessage = document.querySelector(
+  "#public-data-error-message",
+);
+const publicDataRetry = document.querySelector("#public-data-retry");
 
 function setText(selector, value) {
   const element = document.querySelector(selector);
   if (element) element.textContent = value;
+}
+
+function showPublicDataError(message) {
+  if (publicDataError && publicDataErrorMessage) {
+    publicDataErrorMessage.textContent = message;
+    publicDataError.hidden = false;
+  }
+  if (memberGrid?.getAttribute("aria-busy") === "true") {
+    const unavailable = document.createElement("p");
+    unavailable.textContent = "Member records are temporarily unavailable.";
+    memberGrid.replaceChildren(unavailable);
+    memberGrid.setAttribute("aria-busy", "false");
+    setText("#member-search-status", unavailable.textContent);
+  }
+  const homeGrid = document.querySelector("#home-member-grid");
+  if (homeGrid?.getAttribute("aria-busy") === "true") {
+    homeGrid.replaceChildren();
+    homeGrid.setAttribute("aria-busy", "false");
+    const loadingMessage = document.querySelector("#home-members-loading");
+    if (loadingMessage) {
+      loadingMessage.textContent =
+        "Member highlights are temporarily unavailable.";
+    }
+  }
+  if (!publicData) {
+    setText("#monthly-per-member", "Unavailable");
+    setText("#monthly-group-total", "Unavailable");
+    setText("#total-group-contributions", "Unavailable");
+    setText("#contribution-target", "Unavailable");
+  }
 }
 
 function formatMonth(month) {
@@ -590,6 +625,7 @@ function renderPublicData(data) {
   renderRsvpAttendees(data.rsvpAttendees);
   const liveStatus = document.querySelector("#contribution-live-status");
   if (liveStatus) liveStatus.textContent = "Live contribution data loaded.";
+  if (publicDataError) publicDataError.hidden = true;
 }
 
 function renderPublicSummary(data) {
@@ -636,8 +672,6 @@ function renderPublicSummary(data) {
             minute: "2-digit",
           })}`;
   }
-  const error = document.querySelector("#public-data-error");
-  if (error) error.hidden = true;
 }
 
 const publicMemberDashboard = Boolean(memberGrid);
@@ -660,6 +694,9 @@ async function refreshPublicSummary() {
         ? "Live data unavailable — showing the last loaded figures."
         : "Offline — showing the last loaded figures.";
     }
+    showPublicDataError(
+      "Live contribution data is temporarily unavailable. Retry to try again.",
+    );
   } finally {
     publicSummaryRequestInFlight = false;
   }
@@ -691,20 +728,34 @@ if (publicMemberDashboard) {
   });
 }
 
-const publicDataRequest = fetch("/api/public-data", { cache: "no-store" })
-  .then((response) => {
+async function loadPublicData() {
+  try {
+    const response = await fetch("/api/public-data", { cache: "no-store" });
     if (!response.ok) throw new Error("Unable to load public group data.");
-    return response.json();
-  })
-  .then(renderPublicData)
-  .catch(() => {
-    const error = document.querySelector("#public-data-error");
-    if (error) {
-      error.hidden = false;
-      error.textContent =
-        "Some live group information could not be loaded. Please refresh the page.";
-    }
+    const data = await response.json();
+    renderPublicData(data);
+    return data;
+  } catch {
+    showPublicDataError(
+      "Group information is temporarily unavailable. Retry to try again.",
+    );
+    return null;
+  }
+}
+
+let publicDataRequest = loadPublicData();
+
+if (publicDataRetry) {
+  publicDataRetry.addEventListener("click", async () => {
+    publicDataRetry.disabled = true;
+    publicDataRetry.textContent = "Retrying…";
+    publicDataRequest = loadPublicData();
+    await publicDataRequest;
+    if (publicMemberDashboard) await refreshPublicSummary();
+    publicDataRetry.disabled = false;
+    publicDataRetry.textContent = "Retry";
   });
+}
 
 async function submitJsonForm(form, endpoint, statusElement) {
   if (form.dataset.submitting !== "true" && !beginFormSubmit(form)) return;

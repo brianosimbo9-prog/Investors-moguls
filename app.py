@@ -7,12 +7,13 @@ import os
 import re
 import secrets
 import sqlite3
+import socket
 import threading
 import time
 from datetime import date, datetime, timezone
 from functools import wraps
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 import psycopg
 from flask import (
@@ -38,6 +39,7 @@ INSTANCE_DIR = PROJECT_ROOT / "instance"
 IS_VERCEL = os.environ.get("VERCEL") == "1"
 DATABASE_URL = os.environ.get("DATABASE_URL")
 PUBLIC_DATABASE_TIMEOUT_SECONDS = 3.5
+DATABASE_IPV4_CACHE_SECONDS = 60
 SEEDED_MEMBERS = [
     ("Jaffar Wesonga", "JW", 1700, "#8b4c39"),
     ("Erick Ouma", "EO", 400, "#277a70"),
@@ -125,25 +127,43 @@ class DatabaseConnection:
 def _connect_database(
     *, timeout_seconds: float | None = None
 ) -> DatabaseConnection:
-    if app.config.get("DATABASE_URL"):
-        connect_options = {"connect_timeout": 10, "row_factory": dict_row}
+    database_url = app.config.get("DATABASE_URL")
+    if database_url:
+        parsed_url = urlsplit(database_url)
+        host = parsed_url.hostname
+        if not host:
+            raise ValueError("DATABASE_URL must contain a database hostname.")
+        port = parsed_url.port or 5432
+        connect_options = {
+            "connect_timeout": 15,
+            "host": host,
+            "port": port,
+            "sslmode": "require",
+            "row_factory": dict_row,
+        }
         if timeout_seconds is not None:
             timeout_ms = max(1, int(timeout_seconds * 1000))
             lock_timeout_ms = min(timeout_ms, 1500)
             connect_options.update(
                 {
-                    "connect_timeout": max(1, int(timeout_seconds + 0.999)),
                     "options": (
                         f"-c statement_timeout={timeout_ms} "
                         f"-c lock_timeout={lock_timeout_ms}"
                     ),
                 }
             )
-        connection = psycopg.connect(
-            app.config["DATABASE_URL"],
-            **connect_options,
-        )
-        return DatabaseConnection(connection, is_postgres=True)
+        for attempt in range(2):
+            connect_options["hostaddr"] = _resolve_database_ipv4(
+                host, port, refresh=attempt > 0
+            )
+            try:
+                connection = psycopg.connect(database_url, **connect_options)
+            except psycopg.OperationalError:
+                if attempt == 1:
+                    raise
+            else:
+                return DatabaseConnection(connection, is_postgres=True)
+        raise psycopg.OperationalError("Database connection attempts exhausted.")
 
     connection = sqlite3.connect(
         app.config["DATABASE"], timeout=timeout_seconds or 10
@@ -367,6 +387,40 @@ def admin_setup_authorized() -> bool:
 
 _database_initialized = False
 _database_init_lock = threading.Lock()
+_database_ipv4_cache: dict[tuple[str, int], tuple[str, float]] = {}
+_database_ipv4_cache_lock = threading.Lock()
+
+
+def _resolve_database_ipv4(
+    host: str, port: int, *, refresh: bool = False
+) -> str:
+    key = (host, port)
+    with _database_ipv4_cache_lock:
+        if refresh:
+            _database_ipv4_cache.pop(key, None)
+        cached = _database_ipv4_cache.get(key)
+        if (
+            not refresh
+            and cached is not None
+            and time.monotonic() - cached[1] < DATABASE_IPV4_CACHE_SECONDS
+        ):
+            return cached[0]
+
+        addresses = socket.getaddrinfo(
+            host, port, socket.AF_INET, socket.SOCK_STREAM
+        )
+        ipv4_address = next(
+            (
+                address[4][0]
+                for address in addresses
+                if address[0] == socket.AF_INET
+            ),
+            None,
+        )
+        if ipv4_address is None:
+            raise OSError("Database hostname did not resolve to an IPv4 address.")
+        _database_ipv4_cache[key] = (ipv4_address, time.monotonic())
+        return ipv4_address
 
 
 def _ensure_database_initialized(
@@ -847,8 +901,12 @@ def service_worker():
 def public_data():
     try:
         return jsonify(get_public_data())
-    except (sqlite3.Error, psycopg.Error):
-        app.logger.exception("Could not read current public dashboard data.")
+    except (OSError, sqlite3.Error, psycopg.Error) as error:
+        app.logger.error(
+            "Could not read current public dashboard data: %s: %s",
+            type(error).__name__,
+            error,
+        )
         return jsonify(error="Current public data is temporarily unavailable."), 503
 
 
@@ -856,8 +914,12 @@ def public_data():
 def public_summary():
     try:
         return jsonify(get_public_summary())
-    except (sqlite3.Error, psycopg.Error):
-        app.logger.exception("Could not read current public financial summary.")
+    except (OSError, sqlite3.Error, psycopg.Error) as error:
+        app.logger.error(
+            "Could not read current public financial summary: %s: %s",
+            type(error).__name__,
+            error,
+        )
         return jsonify(error="Current public data is temporarily unavailable."), 503
 
 
