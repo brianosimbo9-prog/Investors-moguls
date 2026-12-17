@@ -12,28 +12,30 @@
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body id="top">
+    <a class="skip-link" href="#main-content">Skip to content</a>
     <header class="site-header">
       <nav class="nav container" aria-label="Primary navigation">
         <a class="brand" href="/" aria-label="INVESTORS home">
           <span class="brand-mark">I</span>
           <span>INVESTORS</span>
         </a>
-        <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-links">
+        <button class="nav-toggle" type="button" aria-label="Open site navigation" aria-expanded="false" aria-controls="nav-links">
           <span></span><span></span><span></span>
         </button>
         <div class="nav-links" id="nav-links">
           <a href="/">Home</a>
           <a href="/officials/">The Officials</a>
-          <a class="active" href="/members/">Members</a>
+          <a class="active" href="/members/" aria-current="page">Members</a>
           <a href="/contact/">Contact</a>
         </div>
       </nav>
     </header>
 
-    <main>
+    <main id="main-content">
       <section class="page-hero">
         <div class="container">
           <p class="eyebrow">The group</p>
+          <p class="holiday-greeting" hidden>Season's greetings from INVESTORS</p>
           <h1>Many minds. One vision.</h1>
         </div>
       </section>
@@ -85,6 +87,12 @@
                 <p class="eyebrow dark">Membership</p>
                 <h2>Meet our members.</h2>
                 <p class="member-instruction">Select a member to view their savings and contributions.</p>
+                <label class="member-search">
+                  <span class="member-search-icon" aria-hidden="true">⌕</span>
+                  <span class="visually-hidden">Search members by name</span>
+                  <input id="member-search" type="search" autocomplete="off" placeholder="Search members by name" />
+                </label>
+                <p class="member-search-status" id="member-search-status" role="status" aria-live="polite"></p>
               </div>
               <div class="members-grid">
                 <button class="member-item" type="button" data-member-name="Jaffar Wesonga" data-savings="1700"><span class="member-avatar">JW</span><strong>Jaffar Wesonga</strong></button>

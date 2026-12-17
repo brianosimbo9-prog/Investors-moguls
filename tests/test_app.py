@@ -1,9 +1,11 @@
 import os
 import tempfile
+import time
 import unittest
+from concurrent.futures import Future
 from unittest.mock import patch
 
-from app import DatabaseConnection, app, init_database
+from app import DatabaseConnection, app, get_cached_public_data, init_database
 
 
 class RecordingConnection:
@@ -115,6 +117,64 @@ class InvestorsAppTests(unittest.TestCase):
         self.assertIn("Ummi Kweya", reply)
         self.assertIn("The Moguls", reply)
 
+    def test_chat_explains_every_public_page_without_openai(self):
+        response = self.client.post(
+            "/api/chat",
+            json={
+                "messages": [
+                    {"role": "user", "content": "What can I do on each website page?"}
+                ]
+            },
+            headers={"X-CSRF-Token": self.csrf_token()},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        reply = response.get_json()["reply"]
+        for page in ("Home", "Members", "Officials", "Contact", "WhatsApp"):
+            self.assertIn(page, reply)
+        self.assertIn("RSVP", reply)
+        self.assertIn("Pochi", reply)
+
+    def test_chat_suggests_website_topics_without_openai(self):
+        response = self.client.post(
+            "/api/chat",
+            json={
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": "What can I ask the chatbot?",
+                    }
+                ]
+            },
+            headers={"X-CSRF-Token": self.csrf_token()},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        reply = response.get_json()["reply"]
+        for topic in ("purpose", "contributions", "meeting", "officials", "payment"):
+            self.assertIn(topic, reply)
+        self.assertIn("WhatsApp", reply)
+
+    def test_chat_explains_member_chart_filters_without_openai(self):
+        response = self.client.post(
+            "/api/chat",
+            json={
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": "How do I filter the contribution chart?",
+                    }
+                ]
+            },
+            headers={"X-CSRF-Token": self.csrf_token()},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        reply = response.get_json()["reply"]
+        self.assertIn("last 6 months", reply)
+        self.assertIn("last 12 months", reply)
+        self.assertIn("all records", reply)
+
     def test_chat_sends_only_public_group_aggregates_to_openai(self):
         app.config["OPENAI_API_KEY"] = "test-api-key"
         openai_patch = patch("app.OpenAI")
@@ -136,8 +196,15 @@ class InvestorsAppTests(unittest.TestCase):
         self.assertEqual(request_data["model"], "gpt-6-luna")
         self.assertFalse(request_data["store"])
         self.assertIn("monthlyContributionPerMemberSh", request_data["instructions"])
+        self.assertIn("publicPages", request_data["instructions"])
+        self.assertIn("monthly group contribution chart", request_data["instructions"])
+        self.assertIn("prefilled message", request_data["instructions"])
+        self.assertIn("any question that is about this website", request_data["instructions"])
         self.assertNotIn("Jaffar Wesonga", request_data["instructions"])
         self.assertNotIn('"savings"', request_data["instructions"])
+        self.assertNotIn("contact-form messages", request_data["instructions"].split(
+            "Public website data (JSON):", maxsplit=1
+        )[1])
 
     def csrf_token(self):
         return self.client.get("/api/csrf").get_json()["csrfToken"]
@@ -179,6 +246,75 @@ class InvestorsAppTests(unittest.TestCase):
             data["adminWhatsAppUrl"],
             "https://wa.me/254741461244?text=Hello%2C%20I%20would%20like%20to%20chat%20with%20an%20INVESTORS%20administrator.",
         )
+
+    def test_homepage_does_not_wait_for_database_initialization(self):
+        with patch("app._database_initialized", False):
+            with patch("app.init_database") as initialize_database:
+                response = self.client.get("/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Building wealth", response.data)
+        self.assertIn(b'<body id="top" class="home-page">', response.data)
+        self.assertIn(b'<div class="home-member-grid"', response.data)
+        self.assertIn(b'aria-busy="true"', response.data)
+        initialize_database.assert_not_called()
+        response.close()
+
+    def test_chatbot_script_is_served_separately_for_lazy_loading(self):
+        response = self.client.get("/chatbot.js")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"The INVESTORS", response.data)
+        response.close()
+
+    def test_public_data_uses_fallback_when_database_refresh_fails(self):
+        failed_refresh = Future()
+        failed_refresh.set_exception(RuntimeError("Neon unavailable"))
+        with patch.dict(app.config, {"TESTING": False}):
+            with patch("app._public_data_cache", None):
+                with patch("app._public_data_refresh_future", None):
+                    with patch(
+                        "app._public_data_executor.submit",
+                        return_value=failed_refresh,
+                    ):
+                        response = self.client.get("/api/public-data")
+
+        self.assertEqual(response.status_code, 200)
+        data = response.get_json()
+        self.assertEqual(len(data["members"]), 12)
+        self.assertEqual(data["summary"]["totalContributions"], 1_380_000)
+        self.assertEqual(data["meeting"]["meeting_date"], "2026-12-19")
+        self.assertIn("csrfToken", data)
+
+    def test_public_data_times_out_to_fallback_while_refresh_is_pending(self):
+        pending_refresh = Future()
+        with patch.dict(app.config, {"TESTING": False}):
+            with patch("app._public_data_cache", None):
+                with patch("app._public_data_refresh_future", None):
+                    with patch(
+                        "app._public_data_executor.submit",
+                        return_value=pending_refresh,
+                    ):
+                        with patch(
+                            "app.PUBLIC_DATA_REQUEST_TIMEOUT_SECONDS", 0.01
+                        ):
+                            response = self.client.get("/api/public-data")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.get_json()["summary"]["monthlyGroupTotal"], 60_000
+        )
+
+    def test_public_data_cache_serves_fresh_snapshot_without_database_refresh(self):
+        snapshot = {"summary": {"totalContributions": 1_380_000}}
+        with patch("app._public_data_cache", snapshot):
+            with patch("app._public_data_cache_updated_at", time.monotonic()):
+                with patch("app._public_data_executor.submit") as refresh:
+                    cached = get_cached_public_data()
+
+        self.assertEqual(cached, snapshot)
+        self.assertIsNot(cached, snapshot)
+        refresh.assert_not_called()
 
     def test_admin_can_update_contributions_and_meeting_details(self):
         self.assertEqual(self.client.get("/admin/dashboard").status_code, 302)

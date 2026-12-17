@@ -18,9 +18,9 @@ local development and tests continue to use SQLite.
      without spaces (defaults to the number supplied for this site).
    - `OPENAI_API_KEY`: your OpenAI API key, kept server-side.
    - `OPENAI_MODEL` (optional): model ID; defaults to `gpt-6-luna`.
-3. Deploy from the project root. On its first request, the app creates its
-   tables and inserts the initial group data. It does not need to contact Neon
-   while Vercel is building the function.
+3. Deploy from the project root. The first database-backed request initializes
+   the tables and inserts any missing initial group data. Static public pages
+   and the health check do not wait for Neon.
 4. Visit `/admin/setup`, enter the setup token, and create the administrator.
    Remove `ADMIN_SETUP_TOKEN` from Vercel and redeploy after setup. Admin setup
    is then closed because an administrator already exists.
@@ -44,6 +44,12 @@ control API spending. Common website FAQs (meeting, group, payment, officials,
 contribution summaries, and contact details) are answered directly from the
 site's data even before an OpenAI key is configured; broader questions require
 `OPENAI_API_KEY`.
+
+Public homepage data is cached in each warm app process for 60 seconds. Its
+independent database reads run concurrently, and a cold or slow database refresh
+is bounded to about 3.5 seconds before the site serves its last cached values or
+the built-in public defaults. Admin pages continue to query current database
+values. The homepage chatbot script is loaded during browser idle time.
 
 The chatbot includes quick topic choices and a WhatsApp link with a prefilled
 message to the administrator. The visitor reviews and sends that message in

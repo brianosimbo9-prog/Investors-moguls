@@ -11,7 +11,8 @@
     />
     <link rel="stylesheet" href="/style.css" />
   </head>
-  <body id="top">
+  <body id="top" class="home-page">
+    <a class="skip-link" href="#main-content">Skip to content</a>
     <header class="site-header">
       <nav class="nav container" aria-label="Primary navigation">
         <a class="brand" href="/" aria-label="INVESTORS home">
@@ -21,27 +22,32 @@
         <button
           class="nav-toggle"
           type="button"
+          aria-label="Open site navigation"
           aria-expanded="false"
           aria-controls="nav-links"
         >
           <span></span><span></span><span></span>
         </button>
         <div class="nav-links" id="nav-links">
-          <a class="active" href="/">Home</a>
+          <a class="active" href="/" aria-current="page">Home</a>
           <a href="/officials/">The Officials</a>
           <a href="/members/">Members</a>
           <a href="/contact/">Contact</a>
         </div>
+        <a class="button button-primary home-join" href="#meeting-rsvp">
+          Join us <span aria-hidden="true">→</span>
+        </a>
       </nav>
     </header>
 
-    <main>
+    <main id="main-content">
       <section class="hero">
         <div class="hero-glow hero-glow-one"></div>
         <div class="hero-glow hero-glow-two"></div>
         <div class="container hero-grid">
           <div class="hero-copy">
             <p class="eyebrow">Savings. Unity. Growth.</p>
+            <p class="holiday-greeting" hidden>Season's greetings from INVESTORS</p>
             <h1>Building wealth <em>together.</em></h1>
             <p class="hero-text">
               INVESTORS is a forward-looking savings and investment group
@@ -79,11 +85,33 @@
         </div>
       </section>
 
+      <section class="home-stats container" aria-label="Group at a glance">
+        <article class="home-stat-card">
+          <strong class="home-stat-number" data-stat-count="members" aria-label="12">12</strong>
+          <span>Members growing together</span>
+        </article>
+        <article class="home-stat-card">
+          <strong class="home-stat-number" data-stat-count="pillars" aria-label="3">3</strong>
+          <span>Shared commitments</span>
+        </article>
+        <article class="home-stat-card">
+          <strong class="home-stat-number" data-stat-count="founded" aria-label="2025">2025</strong>
+          <span>Growing since</span>
+        </article>
+      </section>
+
+      <div class="marquee-divider" role="img" aria-label="Savings, unity, growth, discipline">
+        <div class="marquee-track" aria-hidden="true">
+          <span>SAVINGS <i>•</i> UNITY <i>•</i> GROWTH <i>•</i> DISCIPLINE <i>•</i></span>
+          <span>SAVINGS <i>•</i> UNITY <i>•</i> GROWTH <i>•</i> DISCIPLINE <i>•</i></span>
+        </div>
+      </div>
+
       <section class="about section" id="about">
         <div class="container">
           <div class="section-heading">
             <p class="eyebrow dark">Our purpose</p>
-            <h2>Growing with intention.</h2>
+            <h2>Growing with <em>intention.</em></h2>
           </div>
           <div class="purpose-grid">
             <article class="purpose-card featured">
@@ -114,11 +142,39 @@
         </div>
       </section>
 
+      <section class="home-members-section section" id="home-members">
+        <div class="container">
+          <div class="home-members-heading">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow dark">The people behind INVESTORS</p>
+                <h2>A shared future, built <em>together.</em></h2>
+              </div>
+            </div>
+            <a class="button button-ghost home-members-link" href="/members/">
+              Meet all members <span aria-hidden="true">→</span>
+            </a>
+          </div>
+          <p class="home-members-intro">
+            A community committed to saving with purpose and growing through trust.
+          </p>
+          <p class="home-members-loading" id="home-members-loading" role="status">
+            Member highlights are loading.
+          </p>
+          <div class="home-member-grid" id="home-member-grid" aria-label="Featured members" aria-busy="true">
+            <article class="home-member-skeleton" aria-hidden="true"></article>
+            <article class="home-member-skeleton" aria-hidden="true"></article>
+            <article class="home-member-skeleton" aria-hidden="true"></article>
+            <article class="home-member-skeleton" aria-hidden="true"></article>
+          </div>
+        </div>
+      </section>
+
       <section class="annual section">
         <div class="container annual-grid">
           <div class="annual-copy">
             <p class="eyebrow dark">Annual meeting locations</p>
-            <h2>We meet yearly at a disclosed location.</h2>
+            <h2>We meet yearly at a disclosed <em>location.</em></h2>
             <p>
               Our year-end meeting is a moment to review progress, discuss
               achievements, and set a clear direction for the year ahead. We
@@ -150,11 +206,11 @@
               </div>
               <div class="meeting-detail">
                 <span>Date and time</span>
-                <strong id="meeting-date">Date to be announced</strong>
+                <strong id="meeting-date">December 19, 2026</strong>
               </div>
             </div>
             <div class="meeting-history">
-              <h3>Meeting locations by year</h3>
+              <h3>Meeting locations by <em>year.</em></h3>
               <ul id="meeting-history">
                 <li>2026 · Nambale, Busia County</li>
               </ul>
@@ -167,10 +223,14 @@
         <div class="container">
           <div class="section-heading">
             <p class="eyebrow dark">What's new</p>
-            <h2>Group announcements.</h2>
+            <h2>Group <em>announcements.</em></h2>
           </div>
           <div class="announcement-grid" id="announcements-list" aria-live="polite">
-            <p class="empty-state">No announcements yet. Check back for group updates.</p>
+            <article class="announcement-card">
+              <h3>Annual meeting date</h3>
+              <p>The annual meeting will take place on December 19, 2026 in Nambale, Busia County.</p>
+              <time datetime="2026-12-19">Meeting date: December 19, 2026</time>
+            </article>
           </div>
         </div>
       </section>
@@ -179,7 +239,7 @@
         <div class="container rsvp-layout">
           <div>
             <p class="eyebrow dark">Annual gathering</p>
-            <h2>Let us know if you'll join us.</h2>
+            <h2>Let us know if you'll <em>join</em> us.</h2>
             <p>Register your interest for the annual meeting. You can update your RSVP later using the same contact detail.</p>
           </div>
           <form class="site-form rsvp-form" id="rsvp-form">

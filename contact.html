@@ -9,28 +9,30 @@
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body id="top">
+    <a class="skip-link" href="#main-content">Skip to content</a>
     <header class="site-header">
       <nav class="nav container" aria-label="Primary navigation">
         <a class="brand" href="/" aria-label="INVESTORS home">
           <span class="brand-mark">I</span>
           <span>INVESTORS</span>
         </a>
-        <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-links">
+        <button class="nav-toggle" type="button" aria-label="Open site navigation" aria-expanded="false" aria-controls="nav-links">
           <span></span><span></span><span></span>
         </button>
         <div class="nav-links" id="nav-links">
           <a href="/">Home</a>
           <a href="/officials/">The Officials</a>
           <a href="/members/">Members</a>
-          <a class="active" href="/contact/">Contact</a>
+          <a class="active" href="/contact/" aria-current="page">Contact</a>
         </div>
       </nav>
     </header>
 
-    <main>
+    <main id="main-content">
       <section class="page-hero">
         <div class="container">
           <p class="eyebrow">Get in touch</p>
+          <p class="holiday-greeting" hidden>Season's greetings from INVESTORS</p>
           <h1>We'd be glad to hear from you.</h1>
         </div>
       </section>
