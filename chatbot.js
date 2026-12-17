@@ -2,7 +2,7 @@ if (!document.body.classList.contains("admin-page")) {
   const chatbot = document.createElement("div");
   chatbot.className = "chatbot";
   chatbot.innerHTML = `
-    <button class="chatbot-launcher" type="button" aria-expanded="false" aria-controls="chatbot-panel">
+    <button class="chatbot-launcher" type="button" aria-label="Open chat" aria-expanded="false" aria-controls="chatbot-panel">
       <span class="chatbot-launcher-mark" aria-hidden="true">+</span>
       <span>Ask us</span>
       <span class="chatbot-launcher-spark" aria-hidden="true"></span>
@@ -26,8 +26,8 @@ if (!document.body.classList.contains("admin-page")) {
         <span>Ask about the website or type a member's first name to check contributions. Please don't share private information.</span>
       </p>
       <div class="chatbot-options">
-        <p class="chatbot-options-title">Quick topics <span>Swipe →</span></p>
-        <div role="group" aria-label="Choose a topic. Swipe horizontally for more options." class="chatbot-option-list">
+        <p class="chatbot-options-title">Quick topics <span>Choose one</span></p>
+        <div role="group" aria-label="Choose a topic" class="chatbot-option-list">
           <button class="chatbot-option chatbot-prompt" type="button" data-prompt="When is the next meeting?"><span class="chatbot-option-index" aria-hidden="true">01</span>Meeting details</button>
           <button class="chatbot-option chatbot-prompt" type="button" data-prompt="I want to check a member's contribution."><span class="chatbot-option-index" aria-hidden="true">02</span>Check a contribution</button>
           <button class="chatbot-option chatbot-prompt" type="button" data-prompt="Who are the group officials?"><span class="chatbot-option-index" aria-hidden="true">03</span>Officials</button>
@@ -40,7 +40,7 @@ if (!document.body.classList.contains("admin-page")) {
       <form class="chatbot-form">
         <label class="chatbot-label" for="chatbot-input">Your message</label>
         <div class="chatbot-composer">
-          <textarea id="chatbot-input" name="message" rows="2" maxlength="1200" placeholder="Ask a question or type a first name..." required></textarea>
+          <textarea id="chatbot-input" name="message" rows="2" maxlength="1200" inputmode="text" placeholder="Ask a question or type a first name..." required></textarea>
           <button class="chatbot-send" type="submit" aria-label="Send message" disabled>
             <span>Send</span><span class="chatbot-send-icon" aria-hidden="true">↑</span>
           </button>
@@ -173,6 +173,28 @@ iPhone (Safari):
 4. Tap Add.
 
 Note: This is not from Play Store, it installs directly from our official link. It is safe, small, and updates automatically. You will still log in with your normal details. If install does not appear, update Chrome, open the link again, and wait a few seconds.`;
+  const installIntentTerms = [
+    "install",
+    "installation",
+    "download",
+    "apk",
+    "add to home",
+    "home screen",
+    "procedure",
+    "how to get the app",
+    "get app",
+    "phone app",
+    "app",
+  ];
+
+  function normalizeInstallIntent(message) {
+    return message
+      .toLocaleLowerCase()
+      .trim()
+      .replace(/[^\p{L}\p{N}\s]/gu, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
 
   function addToChatHistory(role, content) {
     chatHistory.push({ role, content });
@@ -213,13 +235,10 @@ Note: This is not from Play Store, it installs directly from our official link. 
     chatLog.scrollTop = chatLog.scrollHeight;
   }
 
-  function isInstallQuestion(message) {
-    return /\b(?:install(?:ation)?|download(?:ing)?\s+(?:the\s+)?app|apps?|add\s+to\s+(?:the\s+)?home\s+screen|phone\s+app|apk)\b/i.test(
-      message,
-    );
-  }
-
-  function answerInstallQuestion(message) {
+  function showInstallInstructions(message) {
+    chatInput.value = "";
+    resizeChatInput();
+    updateSendButton();
     addToChatHistory("user", message);
     appendChatMessage("user", message);
     addToChatHistory("assistant", installInstructions);
@@ -239,6 +258,10 @@ Note: This is not from Play Store, it installs directly from our official link. 
   promptButtons.forEach((button) => {
     button.addEventListener("click", () => {
       if (chatInput.disabled) return;
+      if (button.dataset.installHelp === "true") {
+        showInstallInstructions(button.dataset.prompt);
+        return;
+      }
       chatInput.value = button.dataset.prompt;
       updateSendButton();
       chatForm.requestSubmit();
@@ -247,13 +270,15 @@ Note: This is not from Play Store, it installs directly from our official link. 
 
   function openChat() {
     panel.hidden = false;
+    document.body.classList.add("chatbot-open");
     launcher.setAttribute("aria-expanded", "true");
     launcher.hidden = true;
-    chatInput.focus();
+    chatInput.focus({ preventScroll: true });
   }
 
   function closeChat() {
     panel.hidden = true;
+    document.body.classList.remove("chatbot-open");
     launcher.hidden = false;
     launcher.setAttribute("aria-expanded", "false");
     launcher.focus();
@@ -292,11 +317,9 @@ Note: This is not from Play Store, it installs directly from our official link. 
     const message = chatInput.value.trim();
     if (!message) return;
 
-    if (isInstallQuestion(message)) {
-      chatInput.value = "";
-      resizeChatInput();
-      updateSendButton();
-      answerInstallQuestion(message);
+    const normalizedMessage = normalizeInstallIntent(message);
+    if (installIntentTerms.some((term) => normalizedMessage.includes(term))) {
+      showInstallInstructions(message);
       return;
     }
 

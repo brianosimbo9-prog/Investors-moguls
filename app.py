@@ -682,6 +682,16 @@ def get_cached_public_data() -> dict:
 
 def answer_public_site_question(question: str, public_data: dict) -> str | None:
     normalized = re.sub(r"\s+", " ", question.casefold()).strip()
+    greeting = re.sub(r"[^\w\s]", "", normalized).strip()
+    if re.fullmatch(
+        r"(?:hi|hello|hey|good morning|good afternoon|good evening)(?: there)?",
+        greeting,
+    ):
+        return (
+            "Hello! How can I help? Ask about the website, contributions, meetings, "
+            "joining, or app installation."
+        )
+
     summary = public_data["summary"]
     meeting = public_data["meeting"]
 
@@ -1048,11 +1058,11 @@ def chat():
     api_key = app.config.get("OPENAI_API_KEY")
     if not api_key:
         return jsonify(
-            error=(
-                "OpenAI is not configured yet. Website FAQs and first-name "
-                "contribution lookups are still available."
+            reply=(
+                "Try asking: How do I install the app? When is the next meeting? "
+                "How do I join?"
             )
-        ), 503
+        )
 
     summary = public_data["summary"]
     public_context = {

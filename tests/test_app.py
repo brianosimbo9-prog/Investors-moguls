@@ -79,15 +79,29 @@ class InvestorsAppTests(unittest.TestCase):
         )
         self.assertEqual(accepted.status_code, 302)
 
-    def test_chat_reports_missing_openai_configuration(self):
+    def test_chat_greeting_works_without_openai_configuration(self):
         response = self.client.post(
             "/api/chat",
             json={"messages": [{"role": "user", "content": "Hello there"}]},
             headers={"X-CSRF-Token": self.csrf_token()},
         )
 
-        self.assertEqual(response.status_code, 503)
-        self.assertIn("not configured", response.get_json()["error"])
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Hello!", response.get_json()["reply"])
+
+    def test_chat_returns_the_requested_fallback_without_openai_configuration(self):
+        response = self.client.post(
+            "/api/chat",
+            json={"messages": [{"role": "user", "content": "Tell me a random fact"}]},
+            headers={"X-CSRF-Token": self.csrf_token()},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.get_json()["reply"],
+            "Try asking: How do I install the app? When is the next meeting? "
+            "How do I join?",
+        )
 
     def test_chat_returns_a_member_contribution_from_first_name_without_openai(self):
         response = self.client.post(
@@ -277,6 +291,9 @@ class InvestorsAppTests(unittest.TestCase):
         self.assertEqual(service_worker.status_code, 200)
         self.assertEqual(service_worker.headers["Service-Worker-Allowed"], "/")
         worker_text = service_worker.get_data(as_text=True)
+        self.assertIn(
+            'const CACHE_VERSION = "investors-moguls-v3"', worker_text
+        )
         self.assertIn('url.pathname.startsWith("/api/")', worker_text)
         self.assertIn('url.pathname.startsWith("/admin")', worker_text)
         self.assertIn('fetch(request, { cache: "no-store" })', worker_text)
