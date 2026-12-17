@@ -299,6 +299,7 @@ function renderMembers(members) {
     fragment.append(button);
   });
   memberGrid.replaceChildren(fragment);
+  memberGrid.setAttribute("aria-busy", "false");
   reveal(memberGrid.querySelectorAll(".member-item"));
   filterMembers();
 }

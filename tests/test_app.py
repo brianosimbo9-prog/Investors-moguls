@@ -80,6 +80,8 @@ class InvestorsAppTests(unittest.TestCase):
         self.assertEqual(connect.call_args.kwargs["hostaddr"], "192.0.2.44")
         self.assertEqual(connect.call_args.kwargs["sslmode"], "require")
         self.assertEqual(connect.call_args.kwargs["connect_timeout"], 15)
+        self.assertNotIn("options", connect.call_args.kwargs)
+        self.assertNotIn("statement_timeout", str(connect.call_args.kwargs))
         self.assertTrue(database.is_postgres)
 
     def test_postgres_operational_error_retries_with_fresh_ipv4_resolution(self):
@@ -110,8 +112,39 @@ class InvestorsAppTests(unittest.TestCase):
         self.assertEqual(connect.call_args_list[1].kwargs["hostaddr"], "192.0.2.45")
         self.assertEqual(connect.call_args_list[1].kwargs["host"], "test-db.example.invalid")
         self.assertEqual(connect.call_args_list[1].kwargs["connect_timeout"], 15)
-        self.assertIn("statement_timeout=3500", connect.call_args_list[1].kwargs["options"])
+        self.assertNotIn("options", connect.call_args_list[1].kwargs)
+        self.assertNotIn(
+            "statement_timeout", str(connect.call_args_list[1].kwargs)
+        )
         self.assertTrue(database.is_postgres)
+
+    def test_postgres_connection_strips_unsupported_startup_options_from_url(self):
+        app.config["DATABASE_URL"] = (
+            "postgresql://test-db.example.invalid/investors?"
+            "sslmode=require&options=-c+statement_timeout%3D3500&"
+            "statement_timeout=5s&lock_timeout=1s"
+        )
+        resolved = [
+            (
+                socket.AF_INET,
+                socket.SOCK_STREAM,
+                6,
+                "",
+                ("192.0.2.44", 5432),
+            )
+        ]
+        with patch("app.socket.getaddrinfo", return_value=resolved):
+            with patch("app.psycopg.connect", return_value=object()) as connect:
+                _connect_database()
+
+        self.assertEqual(
+            connect.call_args.args[0],
+            "postgresql://test-db.example.invalid/investors?sslmode=require",
+        )
+        self.assertNotIn("options", connect.call_args.kwargs)
+        self.assertNotIn("options=", connect.call_args.args[0])
+        self.assertNotIn("statement_timeout", connect.call_args.args[0])
+        self.assertNotIn("lock_timeout", connect.call_args.args[0])
 
     def test_public_apis_return_json_with_configured_postgres_url(self):
         app.config["DATABASE_URL"] = (
@@ -149,6 +182,13 @@ class InvestorsAppTests(unittest.TestCase):
                 response = self.client.get(path)
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual(response.content_type, "application/json")
+                payload = response.get_json()
+                if path == "/api/public-summary":
+                    self.assertIn("groupTotalContributed", payload)
+                    self.assertIn("members", payload)
+                else:
+                    self.assertIn("members", payload)
+                    self.assertIn("summary", payload)
                 response.close()
         self.assertEqual(closed_connections, 16)
 
@@ -429,7 +469,7 @@ class InvestorsAppTests(unittest.TestCase):
         self.assertEqual(service_worker.headers["Service-Worker-Allowed"], "/")
         worker_text = service_worker.get_data(as_text=True)
         self.assertIn(
-            'const CACHE_VERSION = "investors-moguls-v5"', worker_text
+            'const CACHE_VERSION = "investors-moguls-v6"', worker_text
         )
         self.assertIn('url.pathname.startsWith("/api/")', worker_text)
         self.assertIn('url.pathname.startsWith("/admin")', worker_text)

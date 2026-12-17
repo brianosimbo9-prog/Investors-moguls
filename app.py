@@ -13,7 +13,7 @@ import time
 from datetime import date, datetime, timezone
 from functools import wraps
 from pathlib import Path
-from urllib.parse import quote, urlsplit
+from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 
 import psycopg
 from flask import (
@@ -124,6 +124,19 @@ class DatabaseConnection:
         self.connection.close()
 
 
+def _pooler_compatible_database_url(database_url: str) -> str:
+    parsed_url = urlsplit(database_url)
+    query = parse_qsl(parsed_url.query, keep_blank_values=True)
+    supported_query = [
+        (key, value)
+        for key, value in query
+        if key.casefold() not in {"options", "statement_timeout", "lock_timeout"}
+    ]
+    if len(supported_query) == len(query):
+        return database_url
+    return urlunsplit(parsed_url._replace(query=urlencode(supported_query)))
+
+
 def _connect_database(
     *, timeout_seconds: float | None = None
 ) -> DatabaseConnection:
@@ -141,23 +154,13 @@ def _connect_database(
             "sslmode": "require",
             "row_factory": dict_row,
         }
-        if timeout_seconds is not None:
-            timeout_ms = max(1, int(timeout_seconds * 1000))
-            lock_timeout_ms = min(timeout_ms, 1500)
-            connect_options.update(
-                {
-                    "options": (
-                        f"-c statement_timeout={timeout_ms} "
-                        f"-c lock_timeout={lock_timeout_ms}"
-                    ),
-                }
-            )
+        connection_url = _pooler_compatible_database_url(database_url)
         for attempt in range(2):
             connect_options["hostaddr"] = _resolve_database_ipv4(
                 host, port, refresh=attempt > 0
             )
             try:
-                connection = psycopg.connect(database_url, **connect_options)
+                connection = psycopg.connect(connection_url, **connect_options)
             except psycopg.OperationalError:
                 if attempt == 1:
                     raise
