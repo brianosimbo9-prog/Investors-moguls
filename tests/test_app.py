@@ -487,6 +487,16 @@ class InvestorsAppTests(unittest.TestCase):
         self.assertNotIn("December 19, 2026", homepage)
         self.assertNotIn("Annual meeting date", homepage)
 
+    def test_members_page_shows_monthly_and_individual_contributions_only(self):
+        response = self.client.get("/members/")
+        page = response.get_data(as_text=True)
+        response.close()
+
+        self.assertIn("Monthly table banking", page)
+        self.assertIn("Individual contribution", page)
+        self.assertNotIn("Total table banking", page)
+        self.assertNotIn("Member grand total", page)
+
     def test_homepage_does_not_wait_for_database_initialization(self):
         with patch("app._database_initialized", False):
             with patch("app.init_database") as initialize_database:

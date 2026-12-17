@@ -251,20 +251,12 @@ function showMemberDetails(member) {
   memberDialog.style.setProperty("--member-accent", member.accentColor);
   setText("#member-dialog-name", member.name);
   setText(
-    "#member-table-banking-total",
-    formatShillings(member.tableBankingTotal ?? member.contributed ?? 0),
+    "#member-monthly-table-banking",
+    formatShillings(publicData?.summary.monthlyContribution ?? 0),
   );
   setText(
     "#member-individual-contribution",
     formatShillings(member.individualContribution ?? member.savings ?? 0),
-  );
-  setText(
-    "#member-grand-total",
-    formatShillings(
-      member.grandTotal ??
-        (member.tableBankingTotal ?? member.contributed ?? 0) +
-          (member.individualContribution ?? member.savings ?? 0),
-    ),
   );
   if (!memberDialog.open) memberDialog.showModal();
 }
@@ -310,16 +302,13 @@ function renderMembers(members) {
     const finances = document.createElement("span");
     finances.className = "member-item-finances";
     const metrics = [
-      ["Table banking", member.tableBankingTotal ?? member.contributed ?? 0],
+      [
+        "Monthly table banking",
+        publicData?.summary.monthlyContribution ?? 0,
+      ],
       [
         "Individual contribution",
         member.individualContribution ?? member.savings ?? 0,
-      ],
-      [
-        "Member grand total",
-        member.grandTotal ??
-          (member.tableBankingTotal ?? member.contributed ?? 0) +
-            (member.individualContribution ?? member.savings ?? 0),
       ],
     ];
     metrics.forEach(([labelText, amount]) => {
@@ -691,16 +680,8 @@ function renderPublicData(data) {
   setText("#monthly-per-member", formatShillings(summary.monthlyContribution));
   setText("#monthly-group-total", formatShillings(summary.monthlyGroupTotal));
   setText(
-    "#table-banking-total",
-    formatShillings(summary.totalTableBanking ?? summary.totalContributions),
-  );
-  setText(
     "#individual-contributions-total",
     formatShillings(summary.totalIndividualContributions ?? 0),
-  );
-  setText(
-    "#combined-group-total",
-    formatShillings(summary.combinedGroupTotal ?? 0),
   );
   const contributionNote = document.querySelector(".contribution-note");
   if (contributionNote) {
@@ -738,12 +719,10 @@ function renderPublicSummary(data) {
   publicData = { ...publicData, members: data.members, summary };
   setText("#monthly-per-member", formatShillings(summary.monthlyContribution));
   setText("#monthly-group-total", formatShillings(summary.monthlyGroupTotal));
-  setText("#table-banking-total", formatShillings(summary.totalTableBanking));
   setText(
     "#individual-contributions-total",
     formatShillings(summary.totalIndividualContributions),
   );
-  setText("#combined-group-total", formatShillings(summary.combinedGroupTotal));
   setText("#contribution-target", formatShillings(data.groupTarget));
   const contributionNote = document.querySelector(".contribution-note");
   if (contributionNote) {
